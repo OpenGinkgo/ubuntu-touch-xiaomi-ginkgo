@@ -62,7 +62,9 @@ deviceinfo_bootimg_has_init_boot_partition="false"
 
 ##########
 # DTBO
-deviceinfo_dtbo="false"
+# Keep the stock dtbo partition untouched. Do NOT set deviceinfo_dtbo, not even to
+# "false": the build scripts only test that it is non-empty and would then expect a
+# generated dtbo.img (stock boot.img has recovery dtbo size 0 as well).
 deviceinfo_skip_dtbo_partition="true"
 
 ##########
