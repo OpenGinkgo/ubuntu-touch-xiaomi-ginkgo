@@ -1,7 +1,7 @@
 ##########
 # Ubuntu Touch / Halium port for the Xiaomi Redmi Note 8 (ginkgo, SM6125)
 #
-# Values marked "VERIFY" are still unconfirmed and MUST be checked on the
+# Values marked "VERIFY" (if any are left) are unconfirmed and MUST be checked on the
 # device before flashing anything (see README.md).
 ##########
 
@@ -55,7 +55,7 @@ deviceinfo_bootimg_os_patch_level="2022-02"
 # Base DTB built by the kernel. The overlay (xiaomi/ginkgo-trinket-overlay.dtbo)
 # is applied by the bootloader from the stock dtbo partition, which we leave untouched.
 deviceinfo_dtb="xiaomi/qcom-base/trinket.dtb"
-# VERIFY: fastboot getvar partition-size:boot  (value is hex)
+# Confirmed with fastboot getvar partition-size:boot (0x4000000)
 deviceinfo_bootimg_partition_size="67108864"
 deviceinfo_bootimg_tailtype="SEAndroid"
 deviceinfo_bootimg_append_vbmeta="false"
@@ -78,7 +78,7 @@ deviceinfo_use_unified_recovery="true"
 deviceinfo_unified_recovery_ui_density="xxhdpi"
 deviceinfo_prebuilt_recovery_ramdisk_source="https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%2Fporting%2Fcommunity-ports%2Fjenkins-ci%2Fgeneric_arm64/job/halium-14.0/lastSuccessfulBuild/artifact/ramdisk-recovery.img"
 deviceinfo_has_recovery_partition="true"
-# VERIFY: fastboot getvar partition-size:recovery  (value is hex)
+# Confirmed with fastboot getvar partition-size:recovery (0x4000000)
 deviceinfo_recovery_partition_size="67108864"
 
 ##########
