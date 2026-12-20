@@ -282,8 +282,10 @@ setup_ramdisk() {
         cp "$HERE/$deviceinfo_prebuilt_boot_ramdisk" halium-boot-ramdisk.img
     elif [ -n "$deviceinfo_prebuilt_boot_ramdisk_source" ]; then
         print_message "Downloading prebuilt ramdisk from: $deviceinfo_prebuilt_boot_ramdisk_source"
-        RAMDISK_URL="$deviceinfo_prebuilt_boot_ramdisk_source"
-        curl --location --output halium-boot-ramdisk.img "$RAMDISK_URL"
+        # The sample deviceinfo uses an ARCH placeholder: expand it to arm64/armhf/i386.
+        RAMDISK_URL="${deviceinfo_prebuilt_boot_ramdisk_source//ARCH/$RAMDISK_ARCH}"
+        # --fail: never save an HTTP error page (e.g. a 9 byte "Not Found") as the ramdisk
+        curl --fail --location --output halium-boot-ramdisk.img "$RAMDISK_URL"
     else
         print_message "Downloading dynparts ramdisk for devices with dynamic partitions"
         RAMDISK_URL="https://github.com/halium/initramfs-tools-halium/releases/download/dynparts/initrd.img-touch-${RAMDISK_ARCH}"
@@ -318,7 +320,7 @@ setup_recovery_ramdisk() {
     fi
 
     : "${deviceinfo_prebuilt_recovery_ramdisk_source:=https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%2Fporting%2Fcommunity-ports%2Fjenkins-ci%2Fgeneric_arm64/job/halium-14.0/lastSuccessfulBuild/artifact/ramdisk-recovery.img}"
-    curl --location --output ramdisk-recovery.img "$deviceinfo_prebuilt_recovery_ramdisk_source"
+    curl --fail --location --output ramdisk-recovery.img "$deviceinfo_prebuilt_recovery_ramdisk_source"
 }
 
 cd "$TMPDOWN"

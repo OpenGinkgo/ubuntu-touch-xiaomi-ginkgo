@@ -135,6 +135,24 @@ jobs:
           rm -f images/ubuntu.img
           ls -lh images
 
+      - name: Sanity check boot images
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import struct, sys
+          bad = False
+          for name in ("images/boot.img", "images/recovery.img"):
+              with open(name, "rb") as f:
+                  hdr = f.read(64)
+              assert hdr[:8] == b"ANDROID!", name
+              kernel, _, ramdisk = struct.unpack_from("<III", hdr, 8)
+              print(f"{name}: kernel={kernel} ramdisk={ramdisk}")
+              if ramdisk < 1_000_000:
+                  print(f"::error::{name} ramdisk is only {ramdisk} bytes (failed download?)")
+                  bad = True
+          sys.exit(1 if bad else 0)
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: flashable-ginkgo

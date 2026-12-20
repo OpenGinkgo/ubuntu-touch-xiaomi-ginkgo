@@ -70,7 +70,7 @@ deviceinfo_skip_dtbo_partition="true"
 ##########
 # Ramdisks
 deviceinfo_prebuilt_boot_ramdisk="halium-boot-ramdisk.img"
-deviceinfo_prebuilt_boot_ramdisk_source="https://github.com/halium/initramfs-tools-halium/releases/download/continuous/initrd.img-touch-ARCH"
+deviceinfo_prebuilt_boot_ramdisk_source="https://github.com/halium/initramfs-tools-halium/releases/download/continuous/initrd.img-touch-arm64"
 deviceinfo_ramdisk_compression="gzip"
 
 ##########
