@@ -143,13 +143,23 @@ jobs:
           bad = False
           for name in ("images/boot.img", "images/recovery.img"):
               with open(name, "rb") as f:
-                  hdr = f.read(64)
+                  hdr = f.read(1660)
               assert hdr[:8] == b"ANDROID!", name
-              kernel, _, ramdisk = struct.unpack_from("<III", hdr, 8)
-              print(f"{name}: kernel={kernel} ramdisk={ramdisk}")
-              if ramdisk < 1_000_000:
-                  print(f"::error::{name} ramdisk is only {ramdisk} bytes (failed download?)")
+              ks, ka, rs, ra = struct.unpack_from("<IIII", hdr, 8)
+              hv = struct.unpack_from("<I", hdr, 40)[0]
+              ds, da = (struct.unpack_from("<IQ", hdr, 1648) if hv >= 2 else (0, 0))
+              print(f"{name}: v{hv} kernel={ks}@{ka:#x} ramdisk={rs}@{ra:#x} dtb={ds}@{da:#x}")
+              if rs < 1_000_000:
+                  print(f"::error::{name} ramdisk is only {rs} bytes (failed download?)")
                   bad = True
+              regions = [("kernel", ka, ka + ks), ("ramdisk", ra, ra + rs)]
+              if ds:
+                  regions.append(("dtb", da, da + ds))
+              for i, a in enumerate(regions):
+                  for b in regions[i + 1:]:
+                      if a[1] < b[2] and b[1] < a[2]:
+                          print(f"::error::{name}: {a[0]} and {b[0]} overlap in memory; raise the offsets in deviceinfo")
+                          bad = True
           sys.exit(1 if bad else 0)
           PY
 

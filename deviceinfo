@@ -44,8 +44,11 @@ deviceinfo_bootimg_header_version="2"
 deviceinfo_flash_pagesize="4096"
 deviceinfo_flash_offset_base="0x00000000"
 deviceinfo_flash_offset_kernel="0x00008000"
-# stock has no ramdisk, so it reports 0; 0x01000000 is the standard value for this SoC
-deviceinfo_flash_offset_ramdisk="0x01000000"
+# Stock has no ramdisk (reports 0) and a 15 MB kernel that ends before 0x01000000.
+# Our Halium kernel is ~18 MB and the recovery ramdisk ~16 MB, so the usual
+# 0x01000000 makes kernel/ramdisk/dtb overlap in memory. Keep this above the DTB
+# (0x01f00000 + ~330 KB) and above the end of the kernel.
+deviceinfo_flash_offset_ramdisk="0x02000000"
 deviceinfo_flash_offset_second="0x00000000"
 deviceinfo_flash_offset_tags="0x00000100"
 deviceinfo_flash_offset_dtb="0x01f00000"
