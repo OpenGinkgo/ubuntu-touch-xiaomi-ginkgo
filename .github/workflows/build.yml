@@ -1,0 +1,150 @@
+name: Build Ubuntu Touch for ginkgo
+
+on:
+  push:
+    branches: [dev, main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ADAPTATION_TOOLS_USE_TMP_BUILD_DIR: "1"
+
+jobs:
+  kernel-check:
+    name: Check kernel source and defconfig
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate kernel repo, branch and defconfig
+        shell: bash
+        run: |
+          set -euo pipefail
+          source ./deviceinfo
+          git clone --depth 1 -b "$deviceinfo_kernel_source_branch" \
+            "$deviceinfo_kernel_source" /tmp/kernel
+          echo "::group::Candidate defconfigs"
+          find /tmp/kernel/arch/arm64/configs -type f \
+            \( -iname '*ginkgo*' -o -iname '*willow*' -o -iname '*halium*' -o -iname '*trinket*' \) \
+            | sed 's#/tmp/kernel/arch/arm64/configs/##' | sort
+          echo "::endgroup::"
+          echo "Kernel version:"
+          head -n 4 /tmp/kernel/Makefile
+          for cfg in $deviceinfo_kernel_defconfig; do
+            if [ -f "/tmp/kernel/arch/arm64/configs/$cfg" ] || [ -f "kernel-config/$cfg" ]; then
+              echo "OK: $cfg"
+            else
+              echo "::error::defconfig/fragment '$cfg' not found in kernel tree or kernel-config/"
+              exit 1
+            fi
+          done
+
+      - name: Test defconfig + fragment merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          source ./deviceinfo
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential bison flex
+          cp kernel-config/*.config /tmp/kernel/arch/arm64/configs/
+          make -C /tmp/kernel ARCH=arm64 O=/tmp/kout $deviceinfo_kernel_defconfig < /dev/null
+          # every option in the fragment must end up enabled in the final .config
+          missing=0
+          while IFS= read -r line; do
+            case "$line" in CONFIG_*=*) ;; *) continue ;; esac
+            grep -qx "$line" /tmp/kout/.config || { echo "::error::not applied: $line"; missing=1; }
+          done < kernel-config/halium.config
+          exit $missing
+
+  build:
+    name: Build kernel, boot image and device tarball
+    runs-on: ubuntu-22.04
+    needs: kernel-check
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates cpio curl \
+            fakeroot flex git kmod libelf-dev libssl-dev libtinfo5 lz4 \
+            python2 python3 sudo unzip wget xz-utils pahole libbpf-dev
+          sudo ln -sf python2 /usr/bin/python
+
+      - name: Build
+        run: ./build.sh -o out
+
+      - name: List output
+        run: ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: device-ginkgo
+          path: out/*
+          if-no-files-found: error
+
+  devel-flashable:
+    name: Assemble flashable images
+    runs-on: ubuntu-22.04
+    needs: build
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: device-ginkgo
+          path: out
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git android-sdk-libsparse-utils jq sudo wget xz-utils zstd fakeroot
+
+      - name: Build images from fake OTA
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE="$(source deviceinfo && echo "$deviceinfo_codename")"
+          ./prepare-fake-ota.sh "out/device_${DEVICE}.tar.xz" ota
+          mkdir -p images
+          ./system-image-from-ota.sh ota/ubuntu_command images
+          mv images/rootfs.img images/ubuntu.img
+          zstd --ultra -22 -T0 images/ubuntu.img
+          rm -f images/ubuntu.img
+          ls -lh images
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flashable-ginkgo
+          path: |
+            images/*boot.img
+            images/dtbo.img
+            images/recovery.img
+            images/ubuntu.img.zst
+          if-no-files-found: warn
+
+  release:
+    name: Publish release
+    runs-on: ubuntu-22.04
+    needs: devel-flashable
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: flashable-ginkgo
+          path: release
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
