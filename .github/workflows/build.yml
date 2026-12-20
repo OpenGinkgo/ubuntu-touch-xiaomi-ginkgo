@@ -56,6 +56,18 @@ jobs:
           done < kernel-config/halium.config
           exit $missing
 
+      - name: Build DTBs and check boot image inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          source ./deviceinfo
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+          make -C /tmp/kernel ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O=/tmp/kout dtbs -j"$(nproc)" < /dev/null
+          for dtb in $deviceinfo_dtb; do
+            test -s "/tmp/kout/arch/arm64/boot/dts/$dtb" && echo "OK: $dtb" || { echo "::error::DTB not built: $dtb"; exit 1; }
+          done
+          test -s /tmp/kout/arch/arm64/boot/dts/xiaomi/ginkgo-trinket-overlay.dtbo || { echo "::error::ginkgo overlay not built"; exit 1; }
+
   build:
     name: Build kernel, boot image and device tarball
     runs-on: ubuntu-22.04

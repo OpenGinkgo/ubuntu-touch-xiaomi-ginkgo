@@ -38,13 +38,19 @@ python3 unpack_bootimg.py --boot_img stock_boot.img --out stock_boot
 # prints: header_version, base, page_size, kernel/ramdisk/second/tags offsets, cmdline, os_version
 ```
 
+On the phone in fastboot mode (partition sizes are printed in hex):
+
+```bash
+fastboot getvar partition-size:boot
+fastboot getvar partition-size:recovery
+fastboot getvar partition-size:dtbo
+```
+
 On the phone (adb, stock ROM or recovery):
 
 ```bash
 adb shell getprop ro.build.version.release        # must be 11 (Halium 11 needs the Android 11 vendor/MIUI 12.5)
 adb shell uname -r                                # kernel version
-adb shell su -c 'blockdev --getsize64 /dev/block/by-name/boot'
-adb shell su -c 'blockdev --getsize64 /dev/block/by-name/recovery'
 adb shell su -c 'ls -l /dev/block/by-name'        # partition names (system, vendor, userdata...)
 ```
 
