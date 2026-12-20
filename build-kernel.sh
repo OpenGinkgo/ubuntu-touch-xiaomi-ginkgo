@@ -79,5 +79,7 @@ fi
 if [ -n "$deviceinfo_use_overlaystore" ]; then
     # Config this directory in the overlay store to override (i.e. bind-mount)
     # the whole directory. Rootfs won't ship any device-specific kernel module.
+    # The directory does not exist when kernel modules are disabled (no modules_install)
+    mkdir -p "${INSTALL_MOD_PATH}/lib/modules"
     touch "${INSTALL_MOD_PATH}/lib/modules/.halium-override-dir"
 fi
