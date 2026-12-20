@@ -9,7 +9,6 @@ deviceinfo_name="Redmi Note 8"
 deviceinfo_manufacturer="Xiaomi"
 deviceinfo_codename="ginkgo"
 deviceinfo_arch="aarch64"
-deviceinfo_kernel_arch="arm64"
 
 # Halium base (Android version of the vendor) and Ubuntu Touch release
 # Android 11 vendor (latest MIUI for ginkgo), so Halium 11.
