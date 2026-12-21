@@ -68,6 +68,22 @@ then
 fi
 ls "$OUT/arch/$ARCH/boot/"*Image*
 
+# Informational size report (never fails the build): where do the kernel bytes go?
+{
+    echo "=== Kernel size report ==="
+    ls -l "$OUT/arch/$ARCH/boot/Image" "$OUT/arch/$ARCH/boot/Image.gz"
+    echo "--- built-in size (bytes) per directory, top 25"
+    (
+        cd "$OUT"
+        for d in drivers/* fs net kernel mm sound crypto lib security block ipc init arch/arm64; do
+            [ -f "$d/built-in.o" ] || continue
+            printf '%10d %s\n' "$("${CROSS_COMPILE}size" -t "$d/built-in.o" | tail -n 1 | awk '{print $4}')" "$d"
+        done | sort -rn | head -25
+    )
+    echo "--- debug/size related options in .config"
+    grep -E '^CONFIG_(KALLSYMS|KALLSYMS_ALL|IKCONFIG|IKCONFIG_PROC|FTRACE|FUNCTION_TRACER|KPROBES|PROFILING|DEBUG_FS|IPC_LOGGING|CORESIGHT|SLUB_DEBUG|SCHED_DEBUG|DEBUG_KERNEL|PRINTK|CC_OPTIMIZE_FOR_SIZE|LTO_CLANG|CFI_CLANG|SHADOW_CALL_STACK)=' "$OUT/.config" || true
+} || true
+
 if [ -n "$deviceinfo_kernel_apply_overlay" ] && $deviceinfo_kernel_apply_overlay; then
     ${TMPDOWN}/ufdt_apply_overlay "$OUT/arch/arm64/boot/dts/qcom/${deviceinfo_kernel_appended_dtb}.dtb" \
         "$OUT/arch/arm64/boot/dts/qcom/${deviceinfo_kernel_dtb_overlay}.dtbo" \
