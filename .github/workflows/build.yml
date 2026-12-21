@@ -48,12 +48,19 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential bison flex
           cp kernel-config/*.config /tmp/kernel/arch/arm64/configs/
           make -C /tmp/kernel ARCH=arm64 O=/tmp/kout $deviceinfo_kernel_defconfig < /dev/null
-          # every option in the fragment must end up enabled in the final .config
+          # every option of every fragment must end up applied in the final .config
           missing=0
-          while IFS= read -r line; do
-            case "$line" in CONFIG_*=*) ;; *) continue ;; esac
-            grep -qx "$line" /tmp/kout/.config || { echo "::error::not applied: $line"; missing=1; }
-          done < kernel-config/halium.config
+          for frag in kernel-config/*.config; do
+            while IFS= read -r line; do
+              case "$line" in
+                CONFIG_*=*)
+                  grep -qx "$line" /tmp/kout/.config || { echo "::error::$frag not applied: $line"; missing=1; } ;;
+                "# CONFIG_"*" is not set")
+                  opt=${line#\# }; opt=${opt%% *}
+                  if grep -qE "^${opt}=" /tmp/kout/.config; then echo "::error::$frag still enabled: $opt"; missing=1; fi ;;
+              esac
+            done < "$frag"
+          done
           exit $missing
 
       - name: Build DTBs and check boot image inputs
@@ -93,6 +100,8 @@ jobs:
 
       - name: Build
         run: ./build.sh -o out
+        env:
+          KERNEL_CONFIG_EXPORT: ${{ github.workspace }}/out/kernel.config
 
       - name: List output
         run: ls -lh out

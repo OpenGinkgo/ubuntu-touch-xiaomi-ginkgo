@@ -46,10 +46,35 @@ mkb --kernel "$OUT/port/kernel" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramd
 # C: port kernel + port dtb + Halium ramdisk (same as the CI image, rebuilt locally)
 mkb --kernel "$OUT/port/kernel" --dtb "$OUT/port/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/C_portkernel_portdtb.img"
 
+# F1/F2/F3: stock kernel padded with zeros, to tell "kernel size limit" from "kernel content".
+# F1 is a control (tiny padding, must still boot); F3 has exactly the size of the port kernel.
+PORT_SIZE=$(stat -c%s "$OUT/port/kernel")
+pad() { cp "$OUT/stock/kernel" "$OUT/$1"; truncate -s "$2" "$OUT/$1"; }
+pad kernel_pad_64k $(( $(stat -c%s "$OUT/stock/kernel") + 65536 ))
+pad kernel_pad_16_5M 16500000
+pad kernel_pad_portsize "$PORT_SIZE"
+mkb --kernel "$OUT/kernel_pad_64k"      --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/F1_stock_pad64k.img"
+mkb --kernel "$OUT/kernel_pad_16_5M"    --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/F2_stock_pad16_5M.img"
+mkb --kernel "$OUT/kernel_pad_portsize" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/F3_stock_pad_portsize.img"
+
+echo
+echo "Kernel facts (compressed / uncompressed bytes):"
+for k in stock port; do
+    if gzip -t "$OUT/$k/kernel" 2> /dev/null; then
+        printf '  %-5s %10s / %10s (valid gzip)\n' "$k" "$(stat -c%s "$OUT/$k/kernel")" "$(gzip -dc "$OUT/$k/kernel" | wc -c)"
+    else
+        printf '  %-5s %10s / not a clean gzip stream (trailing data or other format)\n' "$k" "$(stat -c%s "$OUT/$k/kernel")"
+    fi
+done
+echo "  Image header (first 64 bytes, uncompressed):"
+for k in stock port; do
+    # head closes the pipe early, so gzip gets SIGPIPE: ignore that exit status
+    printf '    %-5s ' "$k"; { gzip -dc "$OUT/$k/kernel" 2> /dev/null | head -c 64 | od -An -tx1 | tr -d '\n'; } || true; echo
+done
 echo
 echo "Sizes (bytes):"
 printf '  stock kernel: %s\n  port kernel:  %s\n' "$(stat -c%s "$OUT/stock/kernel")" "$(stat -c%s "$OUT/port/kernel")"
 echo
 ls -l "$OUT"/*.img
 echo
-echo "Test each one with:  fastboot boot $OUT/<name>.img   (in this order: E, A, B, C)"
+echo "Test with fastboot boot, in this order: E, A, F1, F2, F3 (size tests), B, C"

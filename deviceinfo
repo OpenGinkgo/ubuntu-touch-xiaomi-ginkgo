@@ -20,10 +20,11 @@ deviceinfo_ubuntu_touch_release="24.04-2.x"
 # Kernel
 # LineageOS 18.1 (Android 11) kernel, 4.14.190 (base DTB + overlay, see boot image section).
 # Halium requirements missing from the defconfig live in kernel-config/halium.config
-# and are merged on top of it (fragment is copied into the kernel tree at build time).
+# and are merged on top of it (fragments are copied into the kernel tree at build time).
+# slim.config trims debug options to shrink the kernel (bootloader rejects the 18 MB one).
 deviceinfo_kernel_source="https://github.com/LineageOS/android_kernel_xiaomi_sm6125.git"
 deviceinfo_kernel_source_branch="lineage-18.1"
-deviceinfo_kernel_defconfig="ginkgo-perf_defconfig halium.config"
+deviceinfo_kernel_defconfig="ginkgo-perf_defconfig halium.config slim.config"
 
 deviceinfo_kernel_clang_compile="true"
 deviceinfo_kernel_llvm_compile="false"

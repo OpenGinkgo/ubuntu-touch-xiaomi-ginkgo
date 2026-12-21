@@ -84,6 +84,11 @@ ls "$OUT/arch/$ARCH/boot/"*Image*
     grep -E '^CONFIG_(KALLSYMS|KALLSYMS_ALL|IKCONFIG|IKCONFIG_PROC|FTRACE|FUNCTION_TRACER|KPROBES|PROFILING|DEBUG_FS|IPC_LOGGING|CORESIGHT|SLUB_DEBUG|SCHED_DEBUG|DEBUG_KERNEL|PRINTK|CC_OPTIMIZE_FOR_SIZE|LTO_CLANG|CFI_CLANG|SHADOW_CALL_STACK)=' "$OUT/.config" || true
 } || true
 
+# Optionally keep the final kernel config (CI uploads it, handy to diff against the stock one)
+if [ -n "${KERNEL_CONFIG_EXPORT:-}" ]; then
+    cp "$OUT/.config" "$KERNEL_CONFIG_EXPORT"
+fi
+
 if [ -n "$deviceinfo_kernel_apply_overlay" ] && $deviceinfo_kernel_apply_overlay; then
     ${TMPDOWN}/ufdt_apply_overlay "$OUT/arch/arm64/boot/dts/qcom/${deviceinfo_kernel_appended_dtb}.dtb" \
         "$OUT/arch/arm64/boot/dts/qcom/${deviceinfo_kernel_dtb_overlay}.dtbo" \
