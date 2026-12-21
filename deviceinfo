@@ -30,6 +30,9 @@ deviceinfo_kernel_clang_compile="true"
 deviceinfo_kernel_llvm_compile="false"
 deviceinfo_kernel_use_lld="false"
 deviceinfo_kernel_disable_modules="true"
+# The bootloader rejects kernels above ~15.1 MB. Uncomment to re-encode Image.gz with
+# zopfli (slower build, a few % smaller, same gzip format):
+#deviceinfo_kernel_recompress_zopfli="true"
 # Stock boot.img (header v2) keeps the DTB in its own section, so the kernel is a plain Image.gz
 deviceinfo_kernel_image_name="Image.gz"
 

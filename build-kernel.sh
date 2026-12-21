@@ -68,6 +68,15 @@ then
 fi
 ls "$OUT/arch/$ARCH/boot/"*Image*
 
+# Optional: re-encode Image.gz with zopfli (still a plain gzip stream, typically a few % smaller)
+if [ "${deviceinfo_kernel_recompress_zopfli:-}" = "true" ]; then
+    GZ="$OUT/arch/$ARCH/boot/Image.gz"
+    echo "Recompressing Image.gz with zopfli (was $(stat -c%s "$GZ") bytes)"
+    zopfli -c --i15 "$OUT/arch/$ARCH/boot/Image" > "$GZ.zopfli"
+    gzip -t "$GZ.zopfli"
+    mv "$GZ.zopfli" "$GZ"
+fi
+
 # Informational size report (never fails the build): where do the kernel bytes go?
 {
     echo "=== Kernel size report ==="

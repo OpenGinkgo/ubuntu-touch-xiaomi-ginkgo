@@ -57,6 +57,19 @@ mkb --kernel "$OUT/kernel_pad_64k"      --dtb "$OUT/stock/dtb" --ramdisk "$OUT/p
 mkb --kernel "$OUT/kernel_pad_16_5M"    --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/F2_stock_pad16_5M.img"
 mkb --kernel "$OUT/kernel_pad_portsize" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/F3_stock_pad_portsize.img"
 
+# K1..K3: kernel-only size sweep. No ramdisk and the stock dtb, so the whole image stays
+# far below the 20.3 MB that F1 proved acceptable: a rejection here can only come from the
+# kernel size itself. R1: normal kernel but a bloated ramdisk, to test a whole-image limit.
+for size in 15500000 16000000 16400000; do
+    pad "kernel_$size" "$size"
+done
+mkb --kernel "$OUT/kernel_15500000" --dtb "$OUT/stock/dtb" "${COMMON[@]}" -o "$OUT/K1_kernelonly_15_5M.img"
+mkb --kernel "$OUT/kernel_16000000" --dtb "$OUT/stock/dtb" "${COMMON[@]}" -o "$OUT/K2_kernelonly_16_0M.img"
+mkb --kernel "$OUT/kernel_16400000" --dtb "$OUT/stock/dtb" "${COMMON[@]}" -o "$OUT/K3_kernelonly_16_4M.img"
+cp "$OUT/port/ramdisk" "$OUT/ramdisk_8M"
+truncate -s 8388608 "$OUT/ramdisk_8M"
+mkb --kernel "$OUT/stock/kernel" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/ramdisk_8M" "${COMMON[@]}" -o "$OUT/R1_stock_ramdisk8M.img"
+
 echo
 echo "Kernel facts (compressed / uncompressed bytes):"
 for k in stock port; do
@@ -77,4 +90,4 @@ printf '  stock kernel: %s\n  port kernel:  %s\n' "$(stat -c%s "$OUT/stock/kerne
 echo
 ls -l "$OUT"/*.img
 echo
-echo "Test with fastboot boot, in this order: E, A, F1, F2, F3 (size tests), B, C"
+echo "Size tests, in this order: K1, K2, K3 (kernel only), R1 (ramdisk only), then E, A, F1, F2, F3, B, C"
