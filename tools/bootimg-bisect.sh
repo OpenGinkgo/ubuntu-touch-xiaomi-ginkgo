@@ -74,9 +74,11 @@ mkb --kernel "$OUT/stock/kernel" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/ramdisk_
 # (see tools/kernel-variants.py). Same base as A, which passed: stock dtb + Halium ramdisk.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 python3 -I "$HERE/kernel-variants.py" "$OUT/stock/kernel" "$OUT/port/kernel" "$OUT/variants"
-for v in P1_stock_regzip G1_stock_zeropad G2_stock_zeropad_hdr H1_port_stockhdr H2_stock_porthdr; do
+for v in P1_stock_regzip G1_stock_zeropad G2_stock_zeropad_hdr H1_port_stockhdr H2_stock_porthdr J1_port_zlib; do
     mkb --kernel "$OUT/variants/$v.gz" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/${v}.img"
 done
+# J3: H1 kernel (known to boot) but with the port dtb instead of the stock one.
+mkb --kernel "$OUT/variants/H1_port_stockhdr.gz" --dtb "$OUT/port/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/J3_H1kernel_portdtb.img"
 
 echo
 echo "Kernel facts (compressed / uncompressed bytes):"
@@ -103,4 +105,6 @@ echo
 ls -l "$OUT"/*.img
 echo
 echo "Round 1 (size sweeps, already run): K1, K2, K3, R1, E, A, F1, F2, F3, B, C"
-echo "Round 2 (run these, in this order): P1, G1, G2, H1, H2   (all: fastboot boot <file>)"
+echo "Round 2 (done, all accepted): P1, G1, G2, H1, H2"
+echo "Round 3 (what differs between H1 and the CI image?): B, C, J1, J3"
+echo "NOTE: use 'fastboot flash boot X.img && fastboot reboot'; 'fastboot boot' is unreliable on this bootloader."

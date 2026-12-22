@@ -16,6 +16,8 @@ Variants (each differs from the known-good stock kernel in exactly one way):
                                          -> is the port Image header the culprit?
   H2  stock Image with the port 64-byte header
                                          -> same question, opposite direction
+  J1  port Image untouched (port header), plain zlib-9 gzip instead of zopfli
+                                         -> is the zopfli stream the problem?
 """
 import gzip
 import struct
@@ -62,6 +64,7 @@ def main() -> int:
         "G2_stock_zeropad_hdr": patch_image_size(padded, len(padded)),
         "H1_port_stockhdr": stock[:HEADER_LEN] + port[HEADER_LEN:],
         "H2_stock_porthdr": port[:HEADER_LEN] + stock[HEADER_LEN:],
+        "J1_port_zlib": port,
     }
 
     print(f"stock Image: {len(stock):>11,} B  image_size field = {struct.unpack_from('<Q', stock, IMAGE_SIZE_OFFSET)[0]:,}")
