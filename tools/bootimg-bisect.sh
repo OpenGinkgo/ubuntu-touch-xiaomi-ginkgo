@@ -88,6 +88,18 @@ for v in D1_stock_blob_our_trinket D2_stock_trinket_only D3_stock_trinket_rtic D
     mkb --kernel "$OUT/port/kernel" --dtb "$OUT/dtbs/$v.dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/${v}.img"
 done
 
+# Y0..Y4: stock trinket dtb with ONE top-level node swapped for ours (tools/dtb-subtree-swap.py).
+# Needs `dtc` (apt install device-tree-compiler). Same kernel/ramdisk as D1..D5.
+if command -v dtc > /dev/null; then
+    python3 -I "$HERE/dtb-subtree-swap.py" "$OUT/dtbs/D2_stock_trinket_only.dtb" "$OUT/port/dtb" "$OUT/swap"
+    for f in "$OUT"/swap/*.dtb; do
+        v=$(basename "$f" .dtb)
+        mkb --kernel "$OUT/port/kernel" --dtb "$f" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/${v}.img"
+    done
+else
+    echo "dtc not found: skipping Y0..Y4 (apt install device-tree-compiler)" >&2
+fi
+
 echo
 echo "Kernel facts (compressed / uncompressed bytes):"
 for k in stock port; do
@@ -115,5 +127,6 @@ echo
 echo "Round 1 (size sweeps, already run): K1, K2, K3, R1, E, A, F1, F2, F3, B, C"
 echo "Round 2 (done, all accepted): P1, G1, G2, H1, H2"
 echo "Round 3 (done): B and J1 accepted, C and J3 rejected -> the dtb is the culprit"
-echo "Round 4 (dtb container vs content, run in this order): D1, D5, D2, D3, D4"
+echo "Round 4 (done): D2, D3, D5 accepted; D1, D4 rejected -> culprit is inside our trinket dtb CONTENT"
+echo "Round 5 (which top-level node?): Y0 (control, must boot), Y3, Y1, Y2, Y4"
 echo "NOTE: use 'fastboot flash boot X.img && fastboot reboot'; 'fastboot boot' is unreliable on this bootloader."
