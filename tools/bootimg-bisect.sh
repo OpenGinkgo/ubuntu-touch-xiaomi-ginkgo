@@ -70,6 +70,14 @@ cp "$OUT/port/ramdisk" "$OUT/ramdisk_8M"
 truncate -s 8388608 "$OUT/ramdisk_8M"
 mkb --kernel "$OUT/stock/kernel" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/ramdisk_8M" "${COMMON[@]}" -o "$OUT/R1_stock_ramdisk8M.img"
 
+# P1/G1/G2/H1/H2: kernel variants that differ from the stock kernel in ONE way each
+# (see tools/kernel-variants.py). Same base as A, which passed: stock dtb + Halium ramdisk.
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+python3 -I "$HERE/kernel-variants.py" "$OUT/stock/kernel" "$OUT/port/kernel" "$OUT/variants"
+for v in P1_stock_regzip G1_stock_zeropad G2_stock_zeropad_hdr H1_port_stockhdr H2_stock_porthdr; do
+    mkb --kernel "$OUT/variants/$v.gz" --dtb "$OUT/stock/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/${v}.img"
+done
+
 echo
 echo "Kernel facts (compressed / uncompressed bytes):"
 for k in stock port; do
@@ -78,6 +86,10 @@ for k in stock port; do
     else
         printf '  %-5s %10s / not a clean gzip stream (trailing data or other format)\n' "$k" "$(stat -c%s "$OUT/$k/kernel")"
     fi
+done
+echo "  gzip header (first 10 bytes, magic/method/flags/mtime/xfl/os):"
+for k in stock port; do
+    printf '    %-5s ' "$k"; head -c 10 "$OUT/$k/kernel" | od -An -tx1 | tr -d '\n'; echo
 done
 echo "  Image header (first 64 bytes, uncompressed):"
 for k in stock port; do
@@ -90,4 +102,5 @@ printf '  stock kernel: %s\n  port kernel:  %s\n' "$(stat -c%s "$OUT/stock/kerne
 echo
 ls -l "$OUT"/*.img
 echo
-echo "Size tests, in this order: K1, K2, K3 (kernel only), R1 (ramdisk only), then E, A, F1, F2, F3, B, C"
+echo "Round 1 (size sweeps, already run): K1, K2, K3, R1, E, A, F1, F2, F3, B, C"
+echo "Round 2 (run these, in this order): P1, G1, G2, H1, H2   (all: fastboot boot <file>)"
