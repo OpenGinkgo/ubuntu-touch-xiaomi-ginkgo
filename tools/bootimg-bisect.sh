@@ -29,6 +29,7 @@ done
 
 # Same cmdline and layout as the port (see deviceinfo)
 CMDLINE="console=ttyMSM0,115200n8 androidboot.hardware=qcom androidboot.console=ttyMSM0 androidboot.memcg=1 lpm_levels.sleep_disabled=1 video=vfb:640x400,bpp=32,memsize=3072000 msm_rtb.filter=0x237 service_locator.enable=1 swiotlb=1 earlycon=msm_geni_serial,0x4a90000 loop.max_part=7 cgroup.memory=nokmem,nosocket buildvariant=user"
+CMDLINE="$CMDLINE ${CMDLINE_EXTRA:-}"   # e.g. CMDLINE_EXTRA="androidboot.configfs=true"
 COMMON=(
     --header_version 2 --pagesize 4096
     --base 0x00000000 --kernel_offset 0x00008000 --ramdisk_offset 0x02000000
@@ -80,6 +81,13 @@ done
 # J3: H1 kernel (known to boot) but with the port dtb instead of the stock one.
 mkb --kernel "$OUT/variants/H1_port_stockhdr.gz" --dtb "$OUT/port/dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/J3_H1kernel_portdtb.img"
 
+# D1..D5: dtb container vs content (see tools/dtb-variants.py). Port kernel + Halium ramdisk.
+# Needs the port boot.img to carry OUR single trinket.dtb (the CI image), not the stock blob.
+python3 -I "$HERE/dtb-variants.py" "$OUT/stock/dtb" "$OUT/port/dtb" "$OUT/dtbs"
+for v in D1_stock_blob_our_trinket D2_stock_trinket_only D3_stock_trinket_rtic D4_our_trinket_rtic D5_stock_blob_no_rtic; do
+    mkb --kernel "$OUT/port/kernel" --dtb "$OUT/dtbs/$v.dtb" --ramdisk "$OUT/port/ramdisk" "${COMMON[@]}" -o "$OUT/${v}.img"
+done
+
 echo
 echo "Kernel facts (compressed / uncompressed bytes):"
 for k in stock port; do
@@ -106,5 +114,6 @@ ls -l "$OUT"/*.img
 echo
 echo "Round 1 (size sweeps, already run): K1, K2, K3, R1, E, A, F1, F2, F3, B, C"
 echo "Round 2 (done, all accepted): P1, G1, G2, H1, H2"
-echo "Round 3 (what differs between H1 and the CI image?): B, C, J1, J3"
+echo "Round 3 (done): B and J1 accepted, C and J3 rejected -> the dtb is the culprit"
+echo "Round 4 (dtb container vs content, run in this order): D1, D5, D2, D3, D4"
 echo "NOTE: use 'fastboot flash boot X.img && fastboot reboot'; 'fastboot boot' is unreliable on this bootloader."
