@@ -1,4 +1,4 @@
-# uGinkgo - Ubuntu Touch for Redmi Note 8 (ginkgo)
+# GinkgoTouch - Ubuntu Touch for Redmi Note 8 (ginkgo)
 
 Halium/Ubuntu Touch port for the Xiaomi Redmi Note 8 (SM6125), built entirely
 on GitHub Actions. Based on the UBports `halium-generic-adaptation-build-tools`
@@ -13,6 +13,9 @@ on GitHub Actions. Based on the UBports `halium-generic-adaptation-build-tools`
 | `deviceinfo` | All device-specific settings (kernel, boot image, partitions) |
 | `.github/workflows/build.yml` | CI: kernel check, build, flashable images, release |
 | `kernel-config/halium.config` | Halium options missing from the kernel defconfig, merged at build time |
+| `kernel-config/slim.config` | Size trims so the kernel fits the bootloader limit |
+| `overlay/system/usr/lib/udev/rules.d/70-ginkgo.rules` | Device node permissions (adapted from willow) |
+| `tools/` | Bring-up helpers (boot image bisect, config diff) |
 | `build.sh` and friends | Generic Halium build tools (unchanged from the sample) |
 
 ## Pipeline
