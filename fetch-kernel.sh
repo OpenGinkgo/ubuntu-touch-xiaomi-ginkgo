@@ -3,7 +3,7 @@
 #
 # Usage: fetch-kernel.sh TMPDOWN INSTALL_MOD_PATH PARTITIONS_DIR
 #
-# Downloads Image.gz, trinket.dtb, dtbo.img, kernel.config, build-info.txt and SHA256SUMS from a
+# Downloads Image.gz, trinket.dtb, ginkgo-trinket-overlay.dtbo, dtbo.img, kernel.config, build-info.txt and SHA256SUMS from a
 # release of $deviceinfo_kernel_release_repo, verifies the checksums and the dtb/dtbo pair, then
 # lays the files out the way the other build scripts expect them:
 #   $TMPDOWN/KERNEL_OBJ/arch/arm64/boot/Image.gz
@@ -22,7 +22,7 @@ PARTITIONS_DIR=$3
 HERE=$(pwd)
 source "${HERE}/deviceinfo"
 
-FILES=(Image.gz trinket.dtb dtbo.img kernel.config build-info.txt SHA256SUMS)
+FILES=(Image.gz trinket.dtb ginkgo-trinket-overlay.dtbo dtbo.img kernel.config build-info.txt SHA256SUMS)
 REPO="${deviceinfo_kernel_release_repo:?deviceinfo_kernel_release_repo is not set}"
 TAG="${KERNEL_RELEASE_TAG:-${deviceinfo_kernel_release_tag:-continuous}}"
 DEST="$TMPDOWN/kernel-release"
