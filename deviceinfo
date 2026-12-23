@@ -1,15 +1,15 @@
 ##########
 # Ubuntu Touch / Halium port for the Xiaomi Redmi Note 8 (ginkgo, SM6125)
+# https://github.com/OpenGinkgo/ubuntu-touch-xiaomi-ginkgo
 #
-# Values marked "VERIFY" are best guesses and MUST be checked against the
-# stock boot.img / the device before flashing anything (see README.md).
+# Values marked "VERIFY" (if any are left) are unconfirmed and MUST be checked on the
+# device before flashing anything (see README.md).
 ##########
 
 deviceinfo_name="Redmi Note 8"
 deviceinfo_manufacturer="Xiaomi"
 deviceinfo_codename="ginkgo"
 deviceinfo_arch="aarch64"
-deviceinfo_kernel_arch="arm64"
 
 # Halium base (Android version of the vendor) and Ubuntu Touch release
 # Android 11 vendor (latest MIUI for ginkgo), so Halium 11.
@@ -19,36 +19,48 @@ deviceinfo_ubuntu_touch_release="24.04-2.x"
 
 ##########
 # Kernel
-# LineageOS 18.1 (Android 11) kernel, 4.14.190, DTBs appended to the image.
-# Halium requirements missing from the defconfig live in kernel-config/halium.config
-# and are merged on top of it (fragment is copied into the kernel tree at build time).
-deviceinfo_kernel_source="https://github.com/LineageOS/android_kernel_xiaomi_sm6125.git"
-deviceinfo_kernel_source_branch="lineage-18.1"
-deviceinfo_kernel_defconfig="ginkgo-perf_defconfig halium.config"
-
-deviceinfo_kernel_clang_compile="true"
-deviceinfo_kernel_llvm_compile="false"
-deviceinfo_kernel_use_lld="false"
+# The kernel is NOT built here. It comes from a release of
+# https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo (Linux 4.14.190, LineageOS 18.1
+# based) and fetch-kernel.sh downloads it. A release holds Image.gz, trinket.dtb and dtbo.img;
+# trinket.dtb and dtbo.img are a matched pair (see docs/dtb-and-dtbo.md).
+# "continuous" is the rolling build of the kernel repository; use a v* tag to pin a version.
+# KERNEL_RELEASE_TAG=<tag> in the environment overrides it for one build.
+deviceinfo_kernel_release_repo="OpenGinkgo/halium-kernel-xiaomi-ginkgo"
+deviceinfo_kernel_release_tag="continuous"
+# Stock boot.img (header v2) keeps the DTB in its own section, so the kernel is a plain Image.gz
+deviceinfo_kernel_image_name="Image.gz"
+# No kernel modules are shipped (the overlay store bind-mounts an empty lib/modules)
 deviceinfo_kernel_disable_modules="true"
-# 4.14 msm kernel: DTBs are appended to the kernel image
-deviceinfo_kernel_image_name="Image.gz-dtb"
 
-# VERIFY: take the real cmdline from the stock boot.img (unpack_bootimg)
-deviceinfo_kernel_cmdline="console=ttyMSM0,115200n8 earlycon=msm_geni_serial,0x4a90000 androidboot.hardware=qcom androidboot.console=ttyMSM0 androidboot.memcg=1 lpm_levels.sleep_disabled=1 video=vfb:640x400,bpp=32,memsize=3072000 msm_rtb.filter=0x237 service_locator.enable=1 swiotlb=1 loop.max_part=7 buildvariant=user"
+# Taken from the stock MIUI 12.5 (Android 11) boot.img (unpack_bootimg)
+# systempart= makes the Halium initrd mount that partition as the rootfs, so ubuntu.img must be
+# flashed to the system partition. Remove it if the rootfs lives in an image file on userdata.
+deviceinfo_kernel_cmdline="console=ttyMSM0,115200n8 androidboot.hardware=qcom androidboot.console=ttyMSM0 androidboot.memcg=1 lpm_levels.sleep_disabled=1 video=vfb:640x400,bpp=32,memsize=3072000 msm_rtb.filter=0x237 service_locator.enable=1 swiotlb=1 earlycon=msm_geni_serial,0x4a90000 loop.max_part=7 cgroup.memory=nokmem,nosocket buildvariant=user androidboot.configfs=true androidboot.usbcontroller=4e00000.dwc3 systempart=/dev/disk/by-partlabel/system"
 
 ##########
-# Boot image (Android 9 launch device: header v1, A-only)
-# VERIFY: all offsets against `unpack_bootimg --boot_img stock_boot.img`
-deviceinfo_bootimg_header_version="1"
+# Boot image, values read from the stock MIUI 12.5 boot.img:
+#   header v2, page size 4096, kernel 0x00008000, tags 0x00000100,
+#   DTB section at 0x01f00000, os_version 11.0.0, patch level 2022-02,
+#   ramdisk size 0 (stock boots system-as-root; Halium brings its own ramdisk)
+deviceinfo_bootimg_header_version="2"
 deviceinfo_flash_pagesize="4096"
 deviceinfo_flash_offset_base="0x00000000"
 deviceinfo_flash_offset_kernel="0x00008000"
-deviceinfo_flash_offset_ramdisk="0x01000000"
-deviceinfo_flash_offset_second="0x00f00000"
+# Stock has no ramdisk (reports 0) and a 15 MB kernel that ends before 0x01000000.
+# Our Halium kernel decompresses to ~38 MB and the recovery ramdisk is ~16 MB, so the usual
+# 0x01000000 makes kernel/ramdisk/dtb overlap in memory. Keep this above the DTB
+# (0x01f00000 + ~330 KB) and above the end of the kernel.
+deviceinfo_flash_offset_ramdisk="0x02000000"
+deviceinfo_flash_offset_second="0x00000000"
 deviceinfo_flash_offset_tags="0x00000100"
+deviceinfo_flash_offset_dtb="0x01f00000"
 deviceinfo_bootimg_os_version="11"
-deviceinfo_bootimg_os_patch_level="2022-12-05"
-# VERIFY: blockdev --getsize64 /dev/block/by-name/boot
+deviceinfo_bootimg_os_patch_level="2022-02"
+# Base DTB from the kernel release (stored under this path by fetch-kernel.sh). The bootloader
+# merges the overlay from the dtbo partition into it, and the two MUST come from the same
+# kernel build (see docs/dtb-and-dtbo.md).
+deviceinfo_dtb="xiaomi/qcom-base/trinket.dtb"
+# Confirmed with fastboot getvar partition-size:boot (0x4000000)
 deviceinfo_bootimg_partition_size="67108864"
 deviceinfo_bootimg_tailtype="SEAndroid"
 deviceinfo_bootimg_append_vbmeta="false"
@@ -56,13 +68,13 @@ deviceinfo_bootimg_has_init_boot_partition="false"
 
 ##########
 # DTBO
-deviceinfo_dtbo="false"
-deviceinfo_skip_dtbo_partition="true"
+# dtbo.img is part of the kernel release and is placed in the build output by fetch-kernel.sh.
+# Flash it together with boot.img. recovery.img stays like stock (no dtbo section).
 
 ##########
 # Ramdisks
 deviceinfo_prebuilt_boot_ramdisk="halium-boot-ramdisk.img"
-deviceinfo_prebuilt_boot_ramdisk_source="https://github.com/halium/initramfs-tools-halium/releases/download/continuous/initrd.img-touch-ARCH"
+deviceinfo_prebuilt_boot_ramdisk_source="https://github.com/halium/initramfs-tools-halium/releases/download/continuous/initrd.img-touch-arm64"
 deviceinfo_ramdisk_compression="gzip"
 
 ##########
@@ -71,7 +83,7 @@ deviceinfo_use_unified_recovery="true"
 deviceinfo_unified_recovery_ui_density="xxhdpi"
 deviceinfo_prebuilt_recovery_ramdisk_source="https://ci.ubports.com/job/UBportsCommunityPortsJenkinsCI/job/ubports%2Fporting%2Fcommunity-ports%2Fjenkins-ci%2Fgeneric_arm64/job/halium-14.0/lastSuccessfulBuild/artifact/ramdisk-recovery.img"
 deviceinfo_has_recovery_partition="true"
-# VERIFY: blockdev --getsize64 /dev/block/by-name/recovery
+# Confirmed with fastboot getvar partition-size:recovery (0x4000000)
 deviceinfo_recovery_partition_size="67108864"
 
 ##########

@@ -1,0 +1,74 @@
+# Testing on the device
+
+Flashing the wrong partition can leave the phone unable to boot until you restore it. Nothing here
+touches the bootloader itself, `modem`, `persist` or `efs`-type partitions. Do not add them.
+
+## Before anything: backups and a way back
+
+1. A working ROM you can restore (we used MIUI 12.5 `V12.5.2.0.RCOMIXM`, and LineageOS).
+2. **Back up the dtbo partition** of the ROM that is installed now (needs root in that ROM):
+
+   ```bash
+   adb exec-out su -c "dd if=/dev/block/bootdevice/by-name/dtbo bs=4M" > dtbo_backup.img
+   ls -l dtbo_backup.img     # 25165824 bytes
+   ```
+
+3. Keep the `boot.img` of that ROM as well. To restore it later:
+   `fastboot flash boot boot_backup.img && fastboot flash dtbo dtbo_backup.img`.
+4. The bootloader must be unlocked. `fastboot getvar all` shows `partition-size:*`.
+
+When the MIUI 12.5 fastboot ROM was flashed with Xiaomi's `flash_all.sh`, vbmeta verification
+was disabled on that device. Whether that is *required* for our images was not tested.
+**[hypothesis]** It is probably needed because our images are unsigned.
+
+## Flash procedure for our images
+
+Both images come from the CI artifact `flashable-ginkgo`:
+
+```bash
+fastboot flash dtbo dtbo.img          # the matched overlay, see dtb-and-dtbo.md
+fastboot flash boot boot.img
+fastboot reboot
+```
+
+**Use `fastboot flash`, not `fastboot boot`.** RAM-booting an image over USB was unreliable on
+this bootloader.
+
+`recovery.img` is built but not validated; do not rely on it yet (the UBports recovery ramdisk is
+about 16 MB, see [open-issues.md](open-issues.md)).
+
+## What you see and what it means
+
+| You see | It means |
+| --- | --- |
+| Back in fastboot after a fraction of a second | The bootloader **rejected** the image. Most likely the DTB/dtbo pair, or a malformed image. See [bootloader-behavior.md](bootloader-behavior.md) |
+| Redmi logo, stays | The bootloader accepted. Linux/initrd is probably running. Look for the USB gadget `18d1:d001` for a minute or two ([halium-initrd.md](halium-initrd.md)) |
+| Redmi logo, restarts after about a minute | Either the initrd panicked and could not set up USB (it reboots after 60 s), or a stock kernel is running on a foreign userdata |
+| Black screen, no USB | Not distinguishable yet without a log; see the pstore item in [open-issues.md](open-issues.md) |
+
+"Accepted" is a statement about the bootloader only.
+
+## Reading the result with the host tools
+
+```bash
+lsusb                         # new device?
+sudo dmesg -w                 # on the PC, watch the USB events
+fastboot getvar all 2>&1 | head -40
+```
+
+## Going back to a working ROM
+
+```bash
+fastboot flash boot <rom>/boot.img
+fastboot flash dtbo dtbo_backup.img      # the backup you made above
+fastboot reboot
+```
+
+If the ROM's `dtbo.img` is missing from its package (some MIUI packages omit it) you need the
+partition backup, so make it **before** the first test.
+
+## Running the bisect rounds
+
+See [tools.md](tools.md) (`bootimg-bisect.sh`) and the table of results in
+[bootloader-behavior.md](bootloader-behavior.md). Order: control first, then the variants; write
+down accepted/rejected for each.

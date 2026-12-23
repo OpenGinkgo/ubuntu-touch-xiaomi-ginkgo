@@ -1,0 +1,30 @@
+# Build output
+/out/
+/downloads/
+/KERNEL_OBJ/
+/ramdisk-*/
+*.img
+*.img.zst
+*.tar.xz
+*.zst
+*.zopfli
+
+# Local bring-up work (stock dumps, bisect output, extracted configs)
+/bisect*/
+/stock_boot/
+/stock*/
+/chk/
+/kernel.config
+/stock.config
+/so_no_port.txt
+/images/
+
+# Python / editor / OS noise
+__pycache__/
+*.pyc
+*.swp
+*~
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -6,77 +6,45 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      kernel_tag:
+        description: "Kernel release tag of OpenGinkgo/halium-kernel-xiaomi-ginkgo (empty: deviceinfo default)"
+        required: false
+        default: ""
 
 env:
   ADAPTATION_TOOLS_USE_TMP_BUILD_DIR: "1"
+  KERNEL_RELEASE_TAG: ${{ inputs.kernel_tag }}
 
 jobs:
   kernel-check:
-    name: Check kernel source and defconfig
+    name: Check the prebuilt kernel release
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate kernel repo, branch and defconfig
+      - name: Download the kernel, verify checksums and the dtb/dtbo pair
         shell: bash
         run: |
           set -euo pipefail
-          source ./deviceinfo
-          git clone --depth 1 -b "$deviceinfo_kernel_source_branch" \
-            "$deviceinfo_kernel_source" /tmp/kernel
-          echo "::group::Candidate defconfigs"
-          find /tmp/kernel/arch/arm64/configs -type f \
-            \( -iname '*ginkgo*' -o -iname '*willow*' -o -iname '*halium*' -o -iname '*trinket*' \) \
-            | sed 's#/tmp/kernel/arch/arm64/configs/##' | sort
-          echo "::endgroup::"
-          echo "Kernel version:"
-          head -n 4 /tmp/kernel/Makefile
-          for cfg in $deviceinfo_kernel_defconfig; do
-            if [ -f "/tmp/kernel/arch/arm64/configs/$cfg" ] || [ -f "kernel-config/$cfg" ]; then
-              echo "OK: $cfg"
-            else
-              echo "::error::defconfig/fragment '$cfg' not found in kernel tree or kernel-config/"
-              exit 1
-            fi
-          done
-
-      - name: Test defconfig + fragment merge
-        shell: bash
-        run: |
-          set -euo pipefail
-          source ./deviceinfo
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential bison flex
-          cp kernel-config/*.config /tmp/kernel/arch/arm64/configs/
-          make -C /tmp/kernel ARCH=arm64 O=/tmp/kout $deviceinfo_kernel_defconfig < /dev/null
-          # every option in the fragment must end up enabled in the final .config
-          missing=0
-          while IFS= read -r line; do
-            case "$line" in CONFIG_*=*) ;; *) continue ;; esac
-            grep -qx "$line" /tmp/kout/.config || { echo "::error::not applied: $line"; missing=1; }
-          done < kernel-config/halium.config
-          exit $missing
+          mkdir -p "$RUNNER_TEMP/kcheck/system" "$RUNNER_TEMP/kcheck/partitions"
+          ./fetch-kernel.sh "$RUNNER_TEMP/kcheck" "$RUNNER_TEMP/kcheck/system" "$RUNNER_TEMP/kcheck/partitions" \
+            || { echo "::error::kernel release is missing, corrupt or has a dtb/dtbo mismatch"; exit 1; }
 
   build:
-    name: Build kernel, boot image and device tarball
+    name: Build boot image and device tarball
     runs-on: ubuntu-22.04
     needs: kernel-check
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force || true
-          df -h /
-
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ca-certificates cpio curl \
-            fakeroot flex git kmod libelf-dev libssl-dev libtinfo5 lz4 \
-            python2 python3 sudo unzip wget xz-utils pahole libbpf-dev
+            ca-certificates cpio curl fakeroot git kmod libtinfo5 lz4 \
+            python2 python3 sudo unzip wget xz-utils
           sudo ln -sf python2 /usr/bin/python
 
       - name: Build
@@ -122,6 +90,40 @@ jobs:
           zstd --ultra -22 -T0 images/ubuntu.img
           rm -f images/ubuntu.img
           ls -lh images
+
+      - name: Sanity check boot images
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import struct, sys
+          bad = False
+          for name in ("images/boot.img", "images/recovery.img"):
+              with open(name, "rb") as f:
+                  hdr = f.read(1660)
+              assert hdr[:8] == b"ANDROID!", name
+              ks, ka, rs, ra = struct.unpack_from("<IIII", hdr, 8)
+              hv = struct.unpack_from("<I", hdr, 40)[0]
+              ds, da = (struct.unpack_from("<IQ", hdr, 1648) if hv >= 2 else (0, 0))
+              print(f"{name}: v{hv} kernel={ks}@{ka:#x} ramdisk={rs}@{ra:#x} dtb={ds}@{da:#x}")
+              if rs < 1_000_000:
+                  print(f"::error::{name} ramdisk is only {rs} bytes (failed download?)")
+                  bad = True
+              regions = [("kernel", ka, ka + ks), ("ramdisk", ra, ra + rs)]
+              if ds:
+                  regions.append(("dtb", da, da + ds))
+              for i, a in enumerate(regions):
+                  for b in regions[i + 1:]:
+                      if a[1] < b[2] and b[1] < a[2]:
+                          print(f"::error::{name}: {a[0]} and {b[0]} overlap in memory; raise the offsets in deviceinfo")
+                          bad = True
+          with open("images/dtbo.img", "rb") as f:
+              magic, total = struct.unpack(">II", f.read(8))
+          print(f"images/dtbo.img: magic={magic:#x} total_size={total}")
+          if magic != 0xD7B7AB1E:
+              print("::error::images/dtbo.img is not an Android DT table")
+              bad = True
+          sys.exit(1 if bad else 0)
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
