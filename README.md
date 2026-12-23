@@ -10,8 +10,8 @@ Halium kernel for the Redmi Note 8 that any Halium-based system can use. This re
 release of it (kernel, matching device tree, matching `dtbo.img`) and builds the Ubuntu Touch
 boot image, recovery image and root filesystem around it.
 
-**Status: the bootloader accepts our `boot.img` + `dtbo.img` on a real Redmi Note 8. The Halium
-initrd, the rootfs and the hardware have not been verified yet.** The full story, with evidence for
+**Status: the bootloader accepts our `boot.img` + `dtbo.img` on a real Redmi Note 8 and the Halium
+initrd starts (the PC sees a USB device and the phone stays on the Redmi logo), but there is no UI yet; the rootfs and the hardware are not verified.** The full story, with evidence for
 every claim, is in [`docs/`](docs/README.md). If you are porting another device, start with
 [`docs/porting-guide.md`](docs/porting-guide.md).
 

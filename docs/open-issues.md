@@ -6,8 +6,9 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 | Item | Status |
 | --- | --- |
-| Confirm the Halium initrd really runs: USB gadget `18d1:d001` and telnet | **not verified**. The matched DTB/dtbo pair gets past the bootloader; nothing after that has been observed |
-| Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | not tried |
+| Halium initrd | **[device]** it starts (commit `d86b27b`: the PC sees a USB device, no hang). **Record** `lsusb` and `dmesg` on the PC: `18d1:d001` means the panic shell (rootfs not found), anything else means the initrd got further |
+| Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
+| Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
 | Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |
 
 ## Never tested (do not assume)
