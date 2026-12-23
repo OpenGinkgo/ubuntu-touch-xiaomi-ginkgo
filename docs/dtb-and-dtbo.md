@@ -1,3 +1,6 @@
+> The canonical copy of this page lives in the kernel repository:
+> [dtb-and-dtbo.md](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/dtb-and-dtbo.md). Edit it there and mirror the change here.
+
 # DTB and dtbo: a matched pair
 
 **The key finding of the port.** The bootloader of the Redmi Note 8 merges an overlay from the
@@ -99,25 +102,20 @@ real Xiaomi firmware, and the `ramoops` node would give us post-mortem kernel lo
 
 ## What the build does now
 
-`deviceinfo`:
+The kernel repository builds `trinket.dtb` and `dtbo.img` together and publishes them in one release
+([release artifacts](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/release-artifacts.md)). This repository:
 
-```
-deviceinfo_dtb="xiaomi/qcom-base/trinket.dtb"
-deviceinfo_dtbo="xiaomi/ginkgo-trinket-overlay.dtbo"
-deviceinfo_dtbo_packer="builtin"          # tools/make-dtbo.py, see below
-deviceinfo_skip_recovery_dtbo="true"      # recovery.img stays like stock
-```
-
-- `make-dtboimage.sh` packs the overlay into `dtbo.img` with `tools/make-dtbo.py`. The output is
-  byte-identical to the `dtbo.img` the device accepted in the pair test. **[offline]**
-- The upstream `mkdtboimg.py` (libufdt, python2, hosted on `android.googlesource.com`) is not
-  needed with `builtin`.
-- The CI job `kernel-check` runs `tools/dtbo-check.py overlay base` and fails if any label is
-  missing, so a kernel or DT change cannot silently break the pair.
-- The `flashable-ginkgo` artifact contains `dtbo.img`. **You must flash it with `boot.img`:**
+- downloads both from the same release (`fetch-kernel.sh`),
+- runs `tools/dtbo-check.py dtbo.img trinket.dtb` and stops if any label is missing,
+- puts `trinket.dtb` in the DTB section of `boot.img` and ships `dtbo.img` untouched, and
+- offers both in the `flashable-ginkgo` artifact. **You must flash them together:**
   `fastboot flash dtbo dtbo.img`.
 
-## The Android DT table format (what `make-dtbo.py` writes)
+The packer (`make-dtbo.py`) and the build gate live in the kernel repository
+([building](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/building.md)). Its `dtbo.img` is byte-identical to the one the device accepted in
+the pair test. **[offline]**
+
+## The Android DT table format (what the kernel repository's `make-dtbo.py` writes)
 
 All fields big endian, 32 bit:
 

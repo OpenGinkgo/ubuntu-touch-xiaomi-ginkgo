@@ -67,7 +67,7 @@ numberings, so they are only valid for the bootloader question, not for the kern
 
 `dtbo-check.py DTBO_OR_IMG BASE_DTB [BASE_DTB ...]`: lists the labels an overlay needs and which
 bases lack them. Accepts a `dtbo.img` / partition dump (Android DT table) or a single `.dtbo`.
-Exit status 1 if any label is missing (used as a CI gate).
+Exit status 1 if any label is missing (`fetch-kernel.sh` uses it as a gate).
 
 ```
 overlay: needs 175 labels from the base
@@ -77,23 +77,13 @@ overlay: needs 175 labels from the base
        ...
 ```
 
-## `make-dtbo.py`
+## Tools that moved to the kernel repository
 
-`make-dtbo.py OUT.img OVERLAY.dtbo [...]`: packs overlays into an Android DT table
-(`dtbo.img`). Same layout as AOSP `mkdtboimg.py create` for version 0, ids 0. Output for our
-overlay is byte-identical to the `dtbo.img` the device accepted. Called by `make-dtboimage.sh`
-when `deviceinfo_dtbo_packer="builtin"`.
-
-## `extract-ikconfig`
-
-Copied from the kernel's `scripts/`. `tools/extract-ikconfig kernel > stock.config` extracts the
-config embedded in a kernel image (stock: works, `CONFIG_IKCONFIG` is on).
-
-## `config-diff.sh`
-
-`config-diff.sh STOCK_CONFIG PORT_CONFIG`: options enabled in the port but not in stock. The CI
-exports `out/kernel.config` as the port config (`KERNEL_CONFIG_EXPORT`). Output summary:
-[kernel-config.md](kernel-config.md).
+`make-dtbo.py` (packs `dtbo.img`), `extract-ikconfig` and `config-diff.sh` (stock vs port kernel
+config) belong to the kernel build and now live in
+[`halium/tools/`](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/halium/tools) of `halium-kernel-xiaomi-ginkgo`
+([docs](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/kernel-config.md)). `dtbo-check.py` and `dtb-subtree-swap.py` exist in both
+repositories: here they verify the downloaded pair and support the boot image experiments.
 
 ## Environment notes
 

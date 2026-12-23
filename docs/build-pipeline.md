@@ -11,15 +11,13 @@ Keys we set, grouped:
 
 | Group | Keys | Value / note |
 | --- | --- | --- |
-| Identity | `name`, `manufacturer`, `codename`, `arch` | Redmi Note 8, Xiaomi, `ginkgo`, `aarch64`. **Do not set `deviceinfo_kernel_arch="arm64"`**, see errors below |
+| Identity | `name`, `manufacturer`, `codename`, `arch` | Redmi Note 8, Xiaomi, `ginkgo`, `aarch64`. **Do not set `deviceinfo_kernel_arch="arm64"`** if you ever build a kernel with these scripts, see errors below |
 | Halium | `halium_version`, `ubuntu_touch_release` | `11`, `24.04-2.x` |
-| Kernel source | `kernel_source`, `kernel_source_branch`, `kernel_defconfig` | LineageOS tree, `lineage-18.1`, `ginkgo-perf_defconfig halium.config slim.config` |
-| Compiler | `kernel_clang_compile`, `kernel_llvm_compile`, `kernel_use_lld` | `true`, `false`, `false` |
-| Modules | `kernel_disable_modules` | `true` (skip `modules_install`; see [kernel-config.md](kernel-config.md)) |
-| Compression | `kernel_recompress_zopfli` | `true` (our option, see below) |
+| Kernel release | `kernel_release_repo`, `kernel_release_tag` | `OpenGinkgo/halium-kernel-xiaomi-ginkgo`, `continuous` (or a `v*` tag) |
 | Image name | `kernel_image_name` | `Image.gz` |
+| Modules | `kernel_disable_modules` | `true` (no modules shipped; see [kernel docs](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/kernel-config.md)) |
 | Boot image | `bootimg_header_version`, `flash_*`, `bootimg_os_*`, `bootimg_partition_size` | see [boot-image-layout.md](boot-image-layout.md) |
-| DT | `dtb`, `dtbo`, `dtbo_packer`, `skip_recovery_dtbo` | see [dtb-and-dtbo.md](dtb-and-dtbo.md) |
+| DT | `dtb` | path of `trinket.dtb` inside the kernel layout, see [dtb-and-dtbo.md](dtb-and-dtbo.md) |
 | Ramdisks | `prebuilt_boot_ramdisk_source`, `prebuilt_recovery_ramdisk_source`, `has_recovery_partition`, `use_unified_recovery` | prebuilt Halium initrd and UBports recovery |
 | Rootfs | `rootfs_image_sector_size`, `system_partition_size`, `use_overlaystore` | `4096`, `3584M`, `true` |
 | Command line | `kernel_cmdline` | see [boot-image-layout.md](boot-image-layout.md) |
@@ -27,34 +25,71 @@ Keys we set, grouped:
 `deviceinfo` is ordinary shell: **any non-empty string counts as "set"**. A value like
 `deviceinfo_dtbo="false"` is treated as a real path.
 
+## How the kernel gets in: `fetch-kernel.sh`
+
+`build.sh` runs `fetch-kernel.sh` where the original tools ran `build-kernel.sh`:
+
+1. downloads `Image.gz`, `trinket.dtb`, `dtbo.img`, `kernel.config`, `build-info.txt` and
+   `SHA256SUMS` from `https://github.com/<kernel_release_repo>/releases/download/<tag>/`
+   (`latest` selects the newest non-prerelease);
+2. runs `sha256sum --check` (a tampered or truncated file stops the build);
+3. runs `tools/dtbo-check.py dtbo.img trinket.dtb` (a mismatched pair stops the build);
+4. lays the files out as the unchanged `make-bootimage.sh` expects them
+   (`KERNEL_OBJ/arch/arm64/boot/Image.gz`, `.../dts/xiaomi/qcom-base/trinket.dtb`) and puts
+   `dtbo.img` in the `partitions/` directory that goes into the device tarball;
+5. creates `lib/modules/.halium-override-dir` (overlay store).
+
+Environment overrides: `KERNEL_RELEASE_TAG=<tag>` picks another release for one build;
+`KERNEL_RELEASE_DIR=<dir>` uses a local `halium/build.sh` output of the kernel repository
+instead of downloading, which is the quick way to test a kernel change without publishing it:
+
+```bash
+# in the kernel repository
+halium/build.sh -o /tmp/kout
+# in this repository
+KERNEL_RELEASE_DIR=/tmp/kout ./build.sh -o out
+```
+
 ## Our changes to the generic scripts
 
 | File | Change |
 | --- | --- |
-| `setup_repositories.sh` | copies `kernel-config/*.config` into the kernel tree; ramdisk URL expands `ARCH` and uses `curl --fail --location`; skips the libufdt/dtc clones when `deviceinfo_dtbo_packer=builtin` |
-| `build-kernel.sh` | creates `lib/modules` before touching `.halium-override-dir` (modules disabled); optional zopfli recompression; prints a "Kernel size report"; optionally exports the final `.config` (`KERNEL_CONFIG_EXPORT`) |
-| `make-dtboimage.sh` | `builtin` packer branch (`tools/make-dtbo.py`) |
+| `build.sh` | calls `fetch-kernel.sh` instead of compiling; copies `kernel-build-info.txt` and `kernel.config` to the output; the kernel build, clang and apply-overlay branches were removed |
+| `setup_repositories.sh` | only tooling (avb, mkbootimg), vbmeta and the ramdisks are set up; the gcc/clang/kernel/libufdt steps were removed; ramdisk URL expands `ARCH` and uses `curl --fail --location` |
 | `make-bootimage.sh` | `deviceinfo_skip_recovery_dtbo` |
+| `fetch-kernel.sh` | new |
+| `build-kernel.sh`, `build-ufdt-apply-overlay.sh`, `make-dtboimage.sh` | removed (they belong to a kernel build; the kernel repository has its own) |
 
 ## The CI workflow (`.github/workflows/build.yml`)
 
-Triggers: push to `dev`/`main`, tags `v*`, pull requests, manual dispatch.
+Triggers: push to `dev`/`main`, tags `v*`, pull requests, manual dispatch (with a `kernel_tag` input).
 
 | Job | What it does |
 | --- | --- |
-| `kernel-check` | Clones the kernel, checks the defconfig exists, merges defconfig + fragments and **verifies that every fragment line was applied**, builds the DTBs with `gcc-aarch64-linux-gnu`, asserts `deviceinfo_dtb` and the ginkgo overlay exist, and runs `tools/dtbo-check.py` so a broken DTB/overlay pair fails fast |
-| `build` | Ubuntu 22.04, frees disk space, installs build dependencies (`libtinfo5`, `python2`, `zopfli`, ...), runs `./build.sh -o out`, uploads artifact `device-ginkgo` |
+| `kernel-check` | Runs `fetch-kernel.sh` into a scratch directory: release exists, checksums match, overlay labels all resolve against the base DTB. Fast failure when the kernel repository has not published or published a broken pair |
+| `build` | Ubuntu 22.04, installs build dependencies (`libtinfo5`, `python2`, ...), runs `./build.sh -o out`, uploads artifact `device-ginkgo` |
 | `devel-flashable` | `prepare-fake-ota.sh` + `system-image-from-ota.sh`, zstd-compresses `ubuntu.img`, sanity-checks `boot.img`/`recovery.img` (ramdisk at least 1 MB, no overlapping regions) and `dtbo.img` (DT table magic), uploads `flashable-ginkgo` |
 | `release` | On a `v*` tag, attaches the flashable files to a GitHub release |
 
 Artifact `flashable-ginkgo` contains `boot.img`, `recovery.img`, `dtbo.img`, `ubuntu.img.zst`.
 
+### Status of this pipeline
+
+| Step | Evidence |
+| --- | --- |
+| `fetch-kernel.sh` with a local release directory: copy, checksum, pair check, layout; a tampered file exits 1 | **[offline]** |
+| `make-bootimage.sh` on that layout produced a header-v2 `boot.img` with the expected kernel, ramdisk, DTB (328,099 B) and command line | **[offline]** |
+| Download from a real GitHub release, the whole workflow, recovery image | **not run yet** (needs the kernel repository's first release and the UBports recovery ramdisk download) |
+
 ### Run it locally (optional)
 
-`./build.sh -o out` needs the same dependencies as the workflow. The first run downloads
-several GB of toolchains and sources into `downloads/`.
+`./build.sh -o out` needs the same dependencies as the workflow (no compiler anymore). The first
+run downloads the Halium ramdisks, mkbootimg and avb into `downloads/`.
 
 ## Errors we hit and the fixes
+
+The first rows happened while the kernel was still built in this repository. They stay here because
+the same scripts are reusable for other ports.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |

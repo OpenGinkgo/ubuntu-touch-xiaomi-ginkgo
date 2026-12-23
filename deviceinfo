@@ -1,5 +1,6 @@
 ##########
 # Ubuntu Touch / Halium port for the Xiaomi Redmi Note 8 (ginkgo, SM6125)
+# https://github.com/OpenGinkgo/ubuntu-touch-xiaomi-ginkgo
 #
 # Values marked "VERIFY" (if any are left) are unconfirmed and MUST be checked on the
 # device before flashing anything (see README.md).
@@ -18,23 +19,18 @@ deviceinfo_ubuntu_touch_release="24.04-2.x"
 
 ##########
 # Kernel
-# LineageOS 18.1 (Android 11) kernel, 4.14.190 (base DTB + overlay, see boot image section).
-# Halium requirements missing from the defconfig live in kernel-config/halium.config
-# and are merged on top of it (fragments are copied into the kernel tree at build time).
-# slim.config trims debug options to shrink the kernel (bootloader rejects the 18 MB one).
-deviceinfo_kernel_source="https://github.com/LineageOS/android_kernel_xiaomi_sm6125.git"
-deviceinfo_kernel_source_branch="lineage-18.1"
-deviceinfo_kernel_defconfig="ginkgo-perf_defconfig halium.config slim.config"
-
-deviceinfo_kernel_clang_compile="true"
-deviceinfo_kernel_llvm_compile="false"
-deviceinfo_kernel_use_lld="false"
-deviceinfo_kernel_disable_modules="true"
-# The bootloader rejects kernels above ~15.1 MB. Re-encode Image.gz with
-# zopfli (slower build, a few % smaller, same gzip format):
-deviceinfo_kernel_recompress_zopfli="true"
+# The kernel is NOT built here. It comes from a release of
+# https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo (Linux 4.14.190, LineageOS 18.1
+# based) and fetch-kernel.sh downloads it. A release holds Image.gz, trinket.dtb and dtbo.img;
+# trinket.dtb and dtbo.img are a matched pair (see docs/dtb-and-dtbo.md).
+# "continuous" is the rolling build of the kernel repository; use a v* tag to pin a version.
+# KERNEL_RELEASE_TAG=<tag> in the environment overrides it for one build.
+deviceinfo_kernel_release_repo="OpenGinkgo/halium-kernel-xiaomi-ginkgo"
+deviceinfo_kernel_release_tag="continuous"
 # Stock boot.img (header v2) keeps the DTB in its own section, so the kernel is a plain Image.gz
 deviceinfo_kernel_image_name="Image.gz"
+# No kernel modules are shipped (the overlay store bind-mounts an empty lib/modules)
+deviceinfo_kernel_disable_modules="true"
 
 # Taken from the stock MIUI 12.5 (Android 11) boot.img (unpack_bootimg)
 # systempart= makes the Halium initrd mount that partition as the rootfs, so ubuntu.img must be
@@ -60,8 +56,9 @@ deviceinfo_flash_offset_tags="0x00000100"
 deviceinfo_flash_offset_dtb="0x01f00000"
 deviceinfo_bootimg_os_version="11"
 deviceinfo_bootimg_os_patch_level="2022-02"
-# Base DTB built by the kernel. The bootloader merges the overlay from the dtbo partition
-# into it, and the two MUST be built from the same kernel tree (see docs/dtb-and-dtbo.md).
+# Base DTB from the kernel release (stored under this path by fetch-kernel.sh). The bootloader
+# merges the overlay from the dtbo partition into it, and the two MUST come from the same
+# kernel build (see docs/dtb-and-dtbo.md).
 deviceinfo_dtb="xiaomi/qcom-base/trinket.dtb"
 # Confirmed with fastboot getvar partition-size:boot (0x4000000)
 deviceinfo_bootimg_partition_size="67108864"
@@ -71,15 +68,8 @@ deviceinfo_bootimg_has_init_boot_partition="false"
 
 ##########
 # DTBO
-# The bootloader merges the overlay stored in the dtbo partition into our base DTB. The pair
-# must come from the same kernel tree, so we ship our own dtbo.img (flash it together with
-# boot.img). The stock/MIUI dtbo does NOT fit our DTB: the bootloader rejects the boot.
-deviceinfo_dtbo="xiaomi/ginkgo-trinket-overlay.dtbo"
-# "builtin" packs it with tools/make-dtbo.py (the format the device accepted) instead of
-# libufdt's python2 mkdtboimg.py.
-deviceinfo_dtbo_packer="builtin"
-# Keep recovery.img like stock (no recovery dtbo section).
-deviceinfo_skip_recovery_dtbo="true"
+# dtbo.img is part of the kernel release and is placed in the build output by fetch-kernel.sh.
+# Flash it together with boot.img. recovery.img stays like stock (no dtbo section).
 
 ##########
 # Ramdisks

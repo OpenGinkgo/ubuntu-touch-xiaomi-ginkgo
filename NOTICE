@@ -1,9 +1,12 @@
-GinkgoTouch
-Copyright 2026 swinit
+ubuntu-touch-xiaomi-ginkgo
+Copyright 2026 OpenGinkgo
 
-The build scripts in the repository root (build.sh, build-kernel.sh, make-bootimage.sh,
+The build scripts in the repository root (build.sh, make-bootimage.sh,
 build-tarball-mainline.sh, ...) are derived from the UBports
 halium-generic-adaptation-build-tools (Apache License 2.0, original copyright
 Marius Gripsgard and the UBports contributors) and modified for the Redmi Note 8.
 overlay/system/usr/lib/udev/rules.d/70-ginkgo.rules is adapted from the willow (Redmi Note 8T)
 device rules; the SM6125 platform is shared.
+
+The kernel is not part of this repository. It is built by
+https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo (GPL-2.0) and downloaded as a release.

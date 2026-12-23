@@ -14,7 +14,7 @@ Do this before writing any config. Each item saved us time later.
 3. Count the devicetrees in the stock `dtb` section and read each root (`model`, `compatible`,
    `qcom,msm-id`, `qcom,board-id`). See `tools/dtb-variants.py` and `docs/dtb-and-dtbo.md`.
 4. Dump the `dtbo` partition of the working ROM and **keep it** (backup).
-5. Extract the stock kernel config (`tools/extract-ikconfig`) if `CONFIG_IKCONFIG` is on.
+5. Extract the stock kernel config (`extract-ikconfig`, in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/halium/tools)) if `CONFIG_IKCONFIG` is on.
 6. Decompile the stock DTB (`dtc -I dtb -O dts`) and keep it next to your kernel's DTS for
    diffing.
 
@@ -27,8 +27,11 @@ Check that the stock and the source kernel have the same major version.
 ## 2. Build config
 
 - Merge the Halium requirements as a fragment, not into the vendor defconfig, and make CI verify
-  that every fragment line applied (see `kernel-config/halium.config` and the `kernel-check`
-  job).
+  that every fragment line applied (see `halium/config/halium.config` and the `checks` job in the
+  [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main)).
+- Keep the kernel in its own repository and publish `Image.gz`, DTB and `dtbo.img` as one release with
+  checksums. Then every Halium-based system can reuse it, and the image repository stays small
+  (this is how this port is organised, see [build-pipeline.md](build-pipeline.md)).
 - Start with the vendor's own defconfig of the exact device.
 
 ## 3. Boot image

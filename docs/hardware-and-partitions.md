@@ -1,3 +1,5 @@
+> This page exists in both repositories (kernel repository: [hardware-and-partitions.md](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/hardware-and-partitions.md)). Keep both in sync.
+
 # Hardware and partitions
 
 ## The device

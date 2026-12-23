@@ -1,3 +1,5 @@
+> Canonical copy. The kernel repository keeps a mirror ([bootloader-behavior.md](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main/docs/bootloader-behavior.md)); edit here and mirror the change there.
+
 # How the bootloader accepts or rejects a boot image
 
 This is the most expensive thing we learned. Read it before debugging a "boots straight back to

@@ -6,107 +6,49 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      kernel_tag:
+        description: "Kernel release tag of OpenGinkgo/halium-kernel-xiaomi-ginkgo (empty: deviceinfo default)"
+        required: false
+        default: ""
 
 env:
   ADAPTATION_TOOLS_USE_TMP_BUILD_DIR: "1"
+  KERNEL_RELEASE_TAG: ${{ inputs.kernel_tag }}
 
 jobs:
   kernel-check:
-    name: Check kernel source and defconfig
+    name: Check the prebuilt kernel release
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate kernel repo, branch and defconfig
+      - name: Download the kernel, verify checksums and the dtb/dtbo pair
         shell: bash
         run: |
           set -euo pipefail
-          source ./deviceinfo
-          git clone --depth 1 -b "$deviceinfo_kernel_source_branch" \
-            "$deviceinfo_kernel_source" /tmp/kernel
-          echo "::group::Candidate defconfigs"
-          find /tmp/kernel/arch/arm64/configs -type f \
-            \( -iname '*ginkgo*' -o -iname '*willow*' -o -iname '*halium*' -o -iname '*trinket*' \) \
-            | sed 's#/tmp/kernel/arch/arm64/configs/##' | sort
-          echo "::endgroup::"
-          echo "Kernel version:"
-          head -n 4 /tmp/kernel/Makefile
-          for cfg in $deviceinfo_kernel_defconfig; do
-            if [ -f "/tmp/kernel/arch/arm64/configs/$cfg" ] || [ -f "kernel-config/$cfg" ]; then
-              echo "OK: $cfg"
-            else
-              echo "::error::defconfig/fragment '$cfg' not found in kernel tree or kernel-config/"
-              exit 1
-            fi
-          done
-
-      - name: Test defconfig + fragment merge
-        shell: bash
-        run: |
-          set -euo pipefail
-          source ./deviceinfo
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential bison flex
-          cp kernel-config/*.config /tmp/kernel/arch/arm64/configs/
-          make -C /tmp/kernel ARCH=arm64 O=/tmp/kout $deviceinfo_kernel_defconfig < /dev/null
-          # every option of every fragment must end up applied in the final .config
-          missing=0
-          for frag in kernel-config/*.config; do
-            while IFS= read -r line; do
-              case "$line" in
-                CONFIG_*=*)
-                  grep -qx "$line" /tmp/kout/.config || { echo "::error::$frag not applied: $line"; missing=1; } ;;
-                "# CONFIG_"*" is not set")
-                  opt=${line#\# }; opt=${opt%% *}
-                  if grep -qE "^${opt}=" /tmp/kout/.config; then echo "::error::$frag still enabled: $opt"; missing=1; fi ;;
-              esac
-            done < "$frag"
-          done
-          exit $missing
-
-      - name: Build DTBs and check boot image inputs
-        shell: bash
-        run: |
-          set -euo pipefail
-          source ./deviceinfo
-          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
-          make -C /tmp/kernel ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O=/tmp/kout dtbs -j"$(nproc)" < /dev/null
-          for dtb in $deviceinfo_dtb; do
-            test -s "/tmp/kout/arch/arm64/boot/dts/$dtb" && echo "OK: $dtb" || { echo "::error::DTB not built: $dtb"; exit 1; }
-          done
-          test -s /tmp/kout/arch/arm64/boot/dts/xiaomi/ginkgo-trinket-overlay.dtbo || { echo "::error::ginkgo overlay not built"; exit 1; }
-          # The bootloader merges the overlay into the base dtb: every label the overlay needs
-          # must exist in the base, otherwise the boot is rejected (docs/dtb-and-dtbo.md).
-          python3 tools/dtbo-check.py /tmp/kout/arch/arm64/boot/dts/xiaomi/ginkgo-trinket-overlay.dtbo \
-            /tmp/kout/arch/arm64/boot/dts/xiaomi/qcom-base/trinket.dtb \
-            || { echo "::error::overlay needs labels that the base dtb lacks"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/kcheck/system" "$RUNNER_TEMP/kcheck/partitions"
+          ./fetch-kernel.sh "$RUNNER_TEMP/kcheck" "$RUNNER_TEMP/kcheck/system" "$RUNNER_TEMP/kcheck/partitions" \
+            || { echo "::error::kernel release is missing, corrupt or has a dtb/dtbo mismatch"; exit 1; }
 
   build:
-    name: Build kernel, boot image and device tarball
+    name: Build boot image and device tarball
     runs-on: ubuntu-22.04
     needs: kernel-check
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force || true
-          df -h /
-
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ca-certificates cpio curl \
-            fakeroot flex git kmod libelf-dev libssl-dev libtinfo5 lz4 \
-            python2 python3 sudo unzip wget xz-utils pahole libbpf-dev zopfli
+            ca-certificates cpio curl fakeroot git kmod libtinfo5 lz4 \
+            python2 python3 sudo unzip wget xz-utils
           sudo ln -sf python2 /usr/bin/python
 
       - name: Build
         run: ./build.sh -o out
-        env:
-          KERNEL_CONFIG_EXPORT: ${{ github.workspace }}/out/kernel.config
 
       - name: List output
         run: ls -lh out

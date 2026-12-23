@@ -14,20 +14,6 @@ case "$kernel_arch" in
     *) ARCH="$kernel_arch" ;;
 esac
 
-HOST_TAG="linux-x86"
-BUILD_TOOLS_HOST_TAG="linux-x86"
-# shellcheck disable=SC2154
-AARCH64_TOOLCHAIN_BASE="${deviceinfo_aarch64_toolchain_base:-https://gitlab.com/Azkali}"
-# shellcheck disable=SC2154
-AARCH64_PKG_BASE="${deviceinfo_aarch64_pkg_base:-https://gitlab.com/api/v4/projects/Azkali%2Fprebuilts-clang-host-linux-arm64/packages/generic}"
-# shellcheck disable=SC2154
-if [ "$(uname -m)" = "aarch64" ] && [ "${deviceinfo_disable_native_aarch64_toolchain:-false}" != "true" ]; then
-    HOST_TAG="linux-arm64"
-    BUILD_TOOLS_HOST_TAG="linux_musl-arm64"
-    AARCH64_HOST="true"
-fi
-export HOST_TAG BUILD_TOOLS_HOST_TAG AARCH64_HOST AARCH64_TOOLCHAIN_BASE AARCH64_PKG_BASE
-
 clone_if_not_existing() {
     local repo_url="$1"
     local repo_branch="$2"
@@ -44,201 +30,10 @@ clone_if_not_existing() {
     fi
 }
 
-fetch_tarball_if_not_existing() {
-    local dl_url="$1"
-    local dl_name="${dl_url##*/}"
-    dl_name="${dl_name%.tar.*}"
-
-    if [ -d "$dl_name" ]; then
-        print_info "$dl_name - already exists, skipping download"
-    else
-        curl --location --remote-name "$dl_url"
-        tar xJf "${dl_url##*/}"
-    fi
-}
-
-drop_python_wrapper() {
-    local wrapper_path="$1"
-    local real_bin="real-${wrapper_path##*/}"
-    if [ ! -f "${wrapper_path%/*}/$real_bin" ]; then
-        real_bin="${wrapper_path##*/}.real"
-    fi
-    if grep -q "python$" "$wrapper_path"; then
-        ln -sf "$real_bin" "$wrapper_path"
-    fi
-}
-
-setup_gcc() {
-    print_header "Setting up GCC repositories"
-
-    if [ -n "$AARCH64_HOST" ] && [ -z "$deviceinfo_kernel_gcc_toolchain_source" ]; then
-        print_info "Skipping x86 GCC prebuilts on aarch64 host; build with clang"
-        return
-    fi
-
-    if [ -n "$deviceinfo_kernel_gcc_toolchain_source" ] && [ -n "$deviceinfo_kernel_gcc_toolchain_dir" ]; then
-        fetch_tarball_if_not_existing "$deviceinfo_kernel_gcc_toolchain_source"
-        # shellcheck disable=SC2154
-        GCC_PATH="$TMPDOWN/$deviceinfo_kernel_gcc_toolchain_dir"
-    elif [ "$ARCH" = "arm64" ]; then
-        clone_if_not_existing "https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9" "pie-gsi"
-        # shellcheck disable=SC2034
-        GCC_PATH="$TMPDOWN/aarch64-linux-android-4.9"
-        drop_python_wrapper "$GCC_PATH/bin/aarch64-linux-android-gcc"
-    fi
-
-    # arm64 also needs 32-bit gcc
-    if [[ "$ARCH" = "arm"* ]]; then
-        clone_if_not_existing "https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9" "pie-gsi"
-        # shellcheck disable=SC2034
-        GCC_ARM32_PATH="$TMPDOWN/arm-linux-androideabi-4.9"
-        drop_python_wrapper "$GCC_ARM32_PATH/bin/arm-linux-androideabi-gcc"
-        if grep -q "python$" "$GCC_ARM32_PATH/arm-linux-androideabi/bin/as"; then
-            # bring -mcpu=cortex-a{7,5}5 compat wrapper to the modern age
-            sed -i.bak "1 s:.*:#!/usr/bin/env python3:" "$GCC_ARM32_PATH/arm-linux-androideabi/bin/as"
-        fi
-    fi
-}
-
-setup_clang() {
-    # shellcheck disable=SC2154
-    if ! $deviceinfo_kernel_clang_compile; then
-        print_info "Compiling with clang is disabled, skipping repo setup"
-        return
-    fi
-
-    print_header "Setting up clang repositories"
-
-    # shellcheck disable=SC2154
-    local CLANG_BRANCH="$deviceinfo_kernel_clang_branch"
-    # shellcheck disable=SC2154
-    local CLANG_REVISION="$deviceinfo_kernel_clang_revision"
-    if [[ -z "$CLANG_BRANCH" || -z "$CLANG_REVISION" ]]; then
-        # shellcheck disable=SC2154
-        case "$deviceinfo_halium_version" in
-            9)
-                CLANG_BRANCH="pie-gsi"
-                CLANG_REVISION="4691093"
-                ;;
-            10)
-                CLANG_BRANCH="android10-gsi"
-                CLANG_REVISION="r353983c"
-                ;;
-            11)
-                CLANG_BRANCH="android11-gsi"
-                CLANG_REVISION="r383902"
-                ;;
-            12)
-                CLANG_BRANCH="android12L-gsi"
-                CLANG_REVISION="r416183b"
-                ;;
-            13)
-                CLANG_BRANCH="master-kernel-build-2022"
-                CLANG_REVISION="r450784e"
-                ;;
-            14)
-                CLANG_BRANCH="main-kernel-build-2023"
-                CLANG_REVISION="r487747c"
-                ;;
-            15|16)
-                CLANG_BRANCH="main-kernel-build-2024"
-                CLANG_REVISION="r510928"
-                ;;
-
-            *)
-                print_error "Clang is not supported with halium version '$deviceinfo_halium_version'"
-                exit 1
-                ;;
-        esac
-    fi
-
-    CLANG_PREBUILTS="https://android.googlesource.com/platform/prebuilts/clang/host/$HOST_TAG"
-    if [ -n "$AARCH64_HOST" ] && [ ! -d "$TMPDOWN/$HOST_TAG/clang-$CLANG_REVISION" ]; then
-        # Google only publishes recent linux-arm64 clang branches, fall back to the package registry
-        git ls-remote --exit-code --heads "$CLANG_PREBUILTS" "$CLANG_BRANCH" > /dev/null || CLANG_PREBUILTS=""
-    fi
-
-    if [ -n "$AARCH64_HOST" ] && [ -z "$CLANG_PREBUILTS" ]; then
-        mkdir -p "$TMPDOWN/$HOST_TAG"
-        if [ ! -d "$TMPDOWN/$HOST_TAG/clang-$CLANG_REVISION" ]; then
-            print_info "Fetching native aarch64 clang-$CLANG_REVISION from package registry"
-            CLANG_PKG="$AARCH64_PKG_BASE/clang/$CLANG_BRANCH"
-            curl --location --fail "$CLANG_PKG/clang-$CLANG_REVISION.tar.gz.manifest" -o "$TMPDOWN/clang.manifest"
-            CLANG_PART_URLS=()
-            while read -r part; do
-                CLANG_PART_URLS+=("$CLANG_PKG/$part")
-            done < "$TMPDOWN/clang.manifest"
-            curl --location --fail --retry 5 --retry-all-errors "${CLANG_PART_URLS[@]}" | tar -C "$TMPDOWN/$HOST_TAG" -xzf -
-        fi
-    else
-        clone_if_not_existing "$CLANG_PREBUILTS" "$CLANG_BRANCH" "$HOST_TAG"
-        rm -rf "$TMPDOWN/${HOST_TAG:?}/.git" "$TMPDOWN/${HOST_TAG:?}/"!("clang-$CLANG_REVISION")
-    fi
-    # shellcheck disable=SC2034
-    CLANG_PATH="$TMPDOWN/$HOST_TAG/clang-$CLANG_REVISION"
-    drop_python_wrapper "$CLANG_PATH/bin/clang"
-
-    if [ -n "$deviceinfo_kernel_llvm_compile" ] && $deviceinfo_kernel_llvm_compile; then
-        export LLVM=1 LLVM_IAS=1
-    fi
-
-    if [ -n "$deviceinfo_kernel_use_lld" ] && $deviceinfo_kernel_use_lld; then
-        export LD=ld.lld
-    fi
-}
-
 setup_tooling() {
     print_header "Setting up additional tooling repositories"
 
-    if ([ -n "$deviceinfo_kernel_apply_overlay" ] && $deviceinfo_kernel_apply_overlay) || ([ -n "$deviceinfo_dtbo" ] && [ "$deviceinfo_dtbo_packer" != "builtin" ]) || ([ -n "$deviceinfo_dtb_has_dt_table" ] && $deviceinfo_dtb_has_dt_table); then
-        clone_if_not_existing "https://android.googlesource.com/platform/external/dtc" "pie-gsi"
-        clone_if_not_existing "https://android.googlesource.com/platform/system/libufdt" "pie-gsi"
-    fi
-
     clone_if_not_existing "https://android.googlesource.com/platform/external/avb" "android13-gsi"
-
-    if [ -n "$deviceinfo_kernel_use_dtc_ext" ] && $deviceinfo_kernel_use_dtc_ext; then
-        if [ -f "dtc_ext" ]; then
-            print_info "dtc_ext - already exists, skipping download"
-        elif [ -n "$AARCH64_HOST" ]; then
-            curl --location "$AARCH64_TOOLCHAIN_BASE/prebuilts-misc-linux-arm64/-/raw/android10-gsi/linux-arm64/dtc/dtc" > dtc_ext
-        else
-            curl --location --output dtc_ext https://github.com/LineageOS/android_prebuilts_misc/raw/lineage-15.1/linux-x86/dtc/dtc
-        fi
-        chmod +x dtc_ext
-        export DTC_EXT="$TMPDOWN/dtc_ext"
-    fi
-
-    if [ -n "$deviceinfo_kernel_llvm_compile" ] && $deviceinfo_kernel_llvm_compile; then
-        case "$deviceinfo_halium_version" in
-            12)
-                BUILD_TOOLS_BRANCH="master-kernel-build-2021"
-                ;;
-            13)
-                BUILD_TOOLS_BRANCH="master-kernel-build-2022"
-                ;;
-            14)
-                BUILD_TOOLS_BRANCH="main-kernel-build-2023"
-                ;;
-            *)
-                BUILD_TOOLS_BRANCH="main-kernel-build-2024"
-                ;;
-        esac
-
-        # linux-arm64 kernel build-tools are only available on main-kernel-build-2024
-        if [ -n "$AARCH64_HOST" ]; then
-            BUILD_TOOLS_BRANCH="main-kernel-build-2024"
-        fi
-
-        if [ -n "$BUILD_TOOLS_BRANCH" ]; then
-            clone_if_not_existing "https://android.googlesource.com/platform/prebuilts/build-tools" "$BUILD_TOOLS_BRANCH"
-            if [ -n "$AARCH64_HOST" ]; then
-                clone_if_not_existing "$AARCH64_TOOLCHAIN_BASE/kernel-prebuilts-build-tools-linux-arm64" "$BUILD_TOOLS_BRANCH" "kernel-build-tools"
-            else
-                clone_if_not_existing "https://android.googlesource.com/kernel/prebuilts/build-tools" "$BUILD_TOOLS_BRANCH" "kernel-build-tools"
-            fi
-        fi
-    fi
 
     if [ -n "$deviceinfo_bootimg_append_vbmeta" ] && $deviceinfo_bootimg_append_vbmeta; then
         if [ -f "vbmeta.img" ]; then
@@ -249,23 +44,6 @@ setup_tooling() {
     fi
 
     clone_if_not_existing "https://github.com/LineageOS/android_system_tools_mkbootimg" "lineage-20.0"
-}
-
-setup_kernel() {
-    print_header "Setting up kernel repositories"
-
-    # shellcheck disable=SC2154
-    KERNEL_DIR="$(basename "${deviceinfo_kernel_source}")"
-    KERNEL_DIR="${KERNEL_DIR%.*}"
-    # shellcheck disable=SC2154
-    clone_if_not_existing "$deviceinfo_kernel_source" "$deviceinfo_kernel_source_branch" "$KERNEL_DIR"
-
-    # Port-provided config fragments (e.g. halium.config) are copied into the
-    # kernel tree so they can be listed after the defconfig in deviceinfo.
-    if [ -d "$HERE/kernel-config" ]; then
-        print_info "Copying kernel config fragments from kernel-config/"
-        cp -v "$HERE"/kernel-config/*.config "$KERNEL_DIR/arch/$ARCH/configs/"
-    fi
 }
 
 setup_ramdisk() {
@@ -324,12 +102,9 @@ setup_recovery_ramdisk() {
 }
 
 cd "$TMPDOWN"
-    setup_gcc
-    setup_clang
     setup_tooling
     setup_ramdisk
     setup_recovery_ramdisk
-    setup_kernel
 
     ls .
 cd "$HERE"

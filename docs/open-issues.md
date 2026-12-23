@@ -39,7 +39,7 @@ What is not done, not tested, or not understood. Contributions welcome.
 ## Hardware
 
 - **Wi-Fi.** The driver (`qcacld-3.0`, `CONFIG_QCA_CLD_WLAN=m`) is built as a module, but
-  `deviceinfo_kernel_disable_modules="true"` skips installing modules. Install and load
+  `deviceinfo_kernel_disable_modules="true"` and the kernel release ships no modules. Install and load
   `wlan.ko`, check the vermagic; the stock vendor module will probably not match.
 - **Memory map.** The stock DTB shifts the ADSP/IPA/GPU regions by `+0x400000` and makes the ADSP
   region 4 MB bigger. If the Xiaomi firmware blobs are used, our DT must agree with them.
@@ -65,9 +65,10 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 ## Cleanups
 
-- `kernel-config/slim.config` exists because of a size theory that did not explain the failure.
+- `halium/config/slim.config` in the kernel repository exists because of a size theory that did not explain the failure.
   It is harmless, and the images that were accepted were built with it. Removing it should be
   tested.
 - Drop the debug-only options listed in [kernel-config.md](kernel-config.md) if you want a leaner
   kernel.
-- The generic build scripts could use a unit test for `deviceinfo_dtbo` handling.
+- The generic build scripts could use a unit test for `fetch-kernel.sh` (today it was exercised by hand with a local release directory).
+- The first full CI run with a real kernel release (`kernel-check` through `devel-flashable`) is still to be seen; see the status table in [build-pipeline.md](build-pipeline.md).
