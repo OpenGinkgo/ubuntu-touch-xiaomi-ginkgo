@@ -340,7 +340,7 @@ if [ -n "$deviceinfo_has_recovery_partition" ] && $deviceinfo_has_recovery_parti
         EXTRA_ARGS+=" --header_version 0 --dt $DT"
     fi
 
-    if [ -n "$DTBO" ]; then
+    if [ -n "$DTBO" ] && { [ -z "$deviceinfo_skip_recovery_dtbo" ] || ! $deviceinfo_skip_recovery_dtbo; }; then
         EXTRA_ARGS+=" --recovery_dtbo $DTBO"
     fi
 

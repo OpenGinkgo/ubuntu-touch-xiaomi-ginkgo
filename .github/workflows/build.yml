@@ -74,6 +74,11 @@ jobs:
             test -s "/tmp/kout/arch/arm64/boot/dts/$dtb" && echo "OK: $dtb" || { echo "::error::DTB not built: $dtb"; exit 1; }
           done
           test -s /tmp/kout/arch/arm64/boot/dts/xiaomi/ginkgo-trinket-overlay.dtbo || { echo "::error::ginkgo overlay not built"; exit 1; }
+          # The bootloader merges the overlay into the base dtb: every label the overlay needs
+          # must exist in the base, otherwise the boot is rejected (docs/dtb-and-dtbo.md).
+          python3 tools/dtbo-check.py /tmp/kout/arch/arm64/boot/dts/xiaomi/ginkgo-trinket-overlay.dtbo \
+            /tmp/kout/arch/arm64/boot/dts/xiaomi/qcom-base/trinket.dtb \
+            || { echo "::error::overlay needs labels that the base dtb lacks"; exit 1; }
 
   build:
     name: Build kernel, boot image and device tarball
@@ -169,6 +174,12 @@ jobs:
                       if a[1] < b[2] and b[1] < a[2]:
                           print(f"::error::{name}: {a[0]} and {b[0]} overlap in memory; raise the offsets in deviceinfo")
                           bad = True
+          with open("images/dtbo.img", "rb") as f:
+              magic, total = struct.unpack(">II", f.read(8))
+          print(f"images/dtbo.img: magic={magic:#x} total_size={total}")
+          if magic != 0xD7B7AB1E:
+              print("::error::images/dtbo.img is not an Android DT table")
+              bad = True
           sys.exit(1 if bad else 0)
           PY
 

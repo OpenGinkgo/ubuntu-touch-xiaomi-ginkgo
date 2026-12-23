@@ -7,6 +7,8 @@ DTBO_OR_IMG is either a dtbo partition dump / dtbo.img (Android DT table) or a s
 overlay .dtbo. The bootloader merges the overlay into the base dtb by resolving the labels
 listed in the overlay's `__fixups__` against the base's `__symbols__`. A missing label makes
 the merge fail. This script reports exactly that, per overlay entry.
+
+Exit status is 1 if any base lacks a label (the CI uses this as a gate).
 """
 import importlib.util
 import struct
@@ -53,18 +55,20 @@ def main() -> int:
         return 2
     entries = overlays(Path(sys.argv[1]).read_bytes())
     bases = {Path(p).name: base_labels(Path(p).read_bytes()) for p in sys.argv[2:]}
+    failed = False
     for title, fdt in entries:
         labels = needed_labels(fdt)
         print(f"{title}: needs {len(labels)} labels from the base")
         for name, have in bases.items():
             missing = [label for label in labels if label not in have]
+            failed |= bool(missing)
             verdict = "OK, all labels present" if not missing else f"MISSING {len(missing)}"
             print(f"  vs {name:<28} {verdict}")
             for label in missing[:40]:
                 print(f"       - {label}")
             if len(missing) > 40:
                 print(f"       ... and {len(missing) - 40} more")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

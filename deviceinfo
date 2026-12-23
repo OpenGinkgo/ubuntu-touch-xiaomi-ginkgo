@@ -37,9 +37,9 @@ deviceinfo_kernel_recompress_zopfli="true"
 deviceinfo_kernel_image_name="Image.gz"
 
 # Taken from the stock MIUI 12.5 (Android 11) boot.img (unpack_bootimg)
-# Add systempart=/dev/disk/by-partlabel/system ONLY once ubuntu.img is flashed to the system
-# partition: with it the Halium initrd mounts that partition as the rootfs.
-deviceinfo_kernel_cmdline="console=ttyMSM0,115200n8 androidboot.hardware=qcom androidboot.console=ttyMSM0 androidboot.memcg=1 lpm_levels.sleep_disabled=1 video=vfb:640x400,bpp=32,memsize=3072000 msm_rtb.filter=0x237 service_locator.enable=1 swiotlb=1 earlycon=msm_geni_serial,0x4a90000 loop.max_part=7 cgroup.memory=nokmem,nosocket buildvariant=user androidboot.configfs=true androidboot.usbcontroller=4e00000.dwc3"
+# systempart= makes the Halium initrd mount that partition as the rootfs, so ubuntu.img must be
+# flashed to the system partition. Remove it if the rootfs lives in an image file on userdata.
+deviceinfo_kernel_cmdline="console=ttyMSM0,115200n8 androidboot.hardware=qcom androidboot.console=ttyMSM0 androidboot.memcg=1 lpm_levels.sleep_disabled=1 video=vfb:640x400,bpp=32,memsize=3072000 msm_rtb.filter=0x237 service_locator.enable=1 swiotlb=1 earlycon=msm_geni_serial,0x4a90000 loop.max_part=7 cgroup.memory=nokmem,nosocket buildvariant=user androidboot.configfs=true androidboot.usbcontroller=4e00000.dwc3 systempart=/dev/disk/by-partlabel/system"
 
 ##########
 # Boot image, values read from the stock MIUI 12.5 boot.img:
@@ -51,7 +51,7 @@ deviceinfo_flash_pagesize="4096"
 deviceinfo_flash_offset_base="0x00000000"
 deviceinfo_flash_offset_kernel="0x00008000"
 # Stock has no ramdisk (reports 0) and a 15 MB kernel that ends before 0x01000000.
-# Our Halium kernel is ~18 MB and the recovery ramdisk ~16 MB, so the usual
+# Our Halium kernel decompresses to ~38 MB and the recovery ramdisk is ~16 MB, so the usual
 # 0x01000000 makes kernel/ramdisk/dtb overlap in memory. Keep this above the DTB
 # (0x01f00000 + ~330 KB) and above the end of the kernel.
 deviceinfo_flash_offset_ramdisk="0x02000000"
@@ -60,8 +60,8 @@ deviceinfo_flash_offset_tags="0x00000100"
 deviceinfo_flash_offset_dtb="0x01f00000"
 deviceinfo_bootimg_os_version="11"
 deviceinfo_bootimg_os_patch_level="2022-02"
-# Base DTB built by the kernel. The overlay (xiaomi/ginkgo-trinket-overlay.dtbo)
-# is applied by the bootloader from the stock dtbo partition, which we leave untouched.
+# Base DTB built by the kernel. The bootloader merges the overlay from the dtbo partition
+# into it, and the two MUST be built from the same kernel tree (see docs/dtb-and-dtbo.md).
 deviceinfo_dtb="xiaomi/qcom-base/trinket.dtb"
 # Confirmed with fastboot getvar partition-size:boot (0x4000000)
 deviceinfo_bootimg_partition_size="67108864"
@@ -71,10 +71,15 @@ deviceinfo_bootimg_has_init_boot_partition="false"
 
 ##########
 # DTBO
-# Keep the stock dtbo partition untouched. Do NOT set deviceinfo_dtbo, not even to
-# "false": the build scripts only test that it is non-empty and would then expect a
-# generated dtbo.img (stock boot.img has recovery dtbo size 0 as well).
-deviceinfo_skip_dtbo_partition="true"
+# The bootloader merges the overlay stored in the dtbo partition into our base DTB. The pair
+# must come from the same kernel tree, so we ship our own dtbo.img (flash it together with
+# boot.img). The stock/MIUI dtbo does NOT fit our DTB: the bootloader rejects the boot.
+deviceinfo_dtbo="xiaomi/ginkgo-trinket-overlay.dtbo"
+# "builtin" packs it with tools/make-dtbo.py (the format the device accepted) instead of
+# libufdt's python2 mkdtboimg.py.
+deviceinfo_dtbo_packer="builtin"
+# Keep recovery.img like stock (no recovery dtbo section).
+deviceinfo_skip_recovery_dtbo="true"
 
 ##########
 # Ramdisks
