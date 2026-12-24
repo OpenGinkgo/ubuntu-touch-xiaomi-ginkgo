@@ -6,7 +6,7 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 | Item | Status |
 | --- | --- |
-| Halium initrd and rootfs | **[device]** the initrd runs and the PC sees `1209:0004` plus a new `enx...` network interface, **not** the panic id `18d1:d001`; so a later stage probably runs (**[hypothesis]**). Next: SSH in, see [testing-on-device.md](testing-on-device.md) |
+| Reset loop at about 14.7 s | **[device]** kernel oops in the MTP/PTP gadget code, triggered by Android `init` creating USB functions; kernel fix written, **needs a boot to confirm**. See [first-userland-boot.md](first-userland-boot.md) |
 | Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
 | Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
 | Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |
@@ -29,11 +29,9 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 ## Debuggability
 
-- **pstore/ramoops is configured but never read.** The kernel has `CONFIG_PSTORE_RAM=y` and our
-  overlay adds `ramoops@61600000` (4 MB: console 1 MB, pmsg 2 MB, record 512 KB, like stock)
-  **[source]**. Nobody has tried to read `/sys/fs/pstore` after a reset; the phone must reset
-  without losing RAM, and a forced power-button reset may not preserve it. Recipe:
-  [testing-on-device.md](testing-on-device.md).
+- **pstore works [device].** After a reset, `systemd-pstore` archives `console-ramoops-0`,
+  `dmesg-ramoops-*` (oops/panic dumps) and `pmsg-ramoops-0` into `/var/lib/systemd/pstore/`; read
+  them from the recovery. Recipe: [testing-on-device.md](testing-on-device.md).
 - **Serial console.** `earlycon=msm_geni_serial,0x4a90000` is in the command line, but nobody
   has attached a UART.
 

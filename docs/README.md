@@ -22,7 +22,7 @@ Every non-trivial claim carries one of these tags. Please keep them when you edi
 | Kernel builds in CI | done in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main), `--dtbs-only` verified **[offline]**, full CI build not run yet |
 | `boot.img` from a downloaded kernel release layout | works **[offline]**; the complete CI run (with a real release and the recovery ramdisk) has not run yet |
 | Bootloader accepts our `boot.img` (kernel + DTB + Halium ramdisk) | **works with our own `dtbo.img`** **[device]** |
-| Halium initrd runs, a later stage creates a USB gadget | **[device]**: the PC sees `1209:0004` and a new network interface (not the panic id `18d1:d001`); the screen stays on the Redmi logo |
+| Halium initrd and userland start | **[device]**: systemd, the Android container and `usb-moded` run, then the phone resets at about 14.7 s because of a kernel MTP/PTP NULL dereference; fix in the kernel repository, **untested on device**, see [first-userland-boot.md](first-userland-boot.md) |
 | `ubuntu.img` rootfs boots to Lomiri | no UI yet; next step, see [open-issues.md](open-issues.md) |
 | Wi-Fi, modem, audio, camera, GPU | not tried |
 
@@ -54,6 +54,7 @@ the canonical copy is named at the top of the page.
 | [porting-guide.md](porting-guide.md) | A generic checklist to bring up another Qualcomm device, distilled from this port |
 | [open-issues.md](open-issues.md) | What is untested, unknown or still to do |
 | [history-of-mistakes.md](history-of-mistakes.md) | Wrong turns and corrections, so you do not repeat them |
+| [first-userland-boot.md](first-userland-boot.md) | What the first userland boot logs showed: the reset at 14.7 s and its cause |
 | [mirror-gitlab.md](mirror-gitlab.md) | The read-only GitLab mirror: workflow, token, protected branches |
 
 ## Conventions
