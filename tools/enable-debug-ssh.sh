@@ -1,21 +1,27 @@
 #!/bin/bash
-# Enable SSH with key login in a LOCAL copy of ubuntu.img, for debugging a port that has no UI yet.
+# Add a key-only SSH server and a read-only log page to a LOCAL copy of ubuntu.img, for debugging
+# a port that has no UI and no developer mode yet.
 #
 # Usage: sudo tools/enable-debug-ssh.sh ubuntu.img [~/.ssh/id_ed25519.pub]
 #        sudo tools/enable-debug-ssh.sh --dir MOUNTED_ROOTFS [PUBKEY]    (already mounted/extracted)
 #
-# Why a systemd unit and not just a key in /home/phablet/.ssh: on Ubuntu Touch /home lives on
-# the userdata partition (a writable path bind-mounted over the image), so a key written into the
-# image's /home is hidden by that mount. The unit and the key live under /usr (read-only part of
-# the image) and the unit installs the key into the real /home/phablet on every boot, then starts
-# sshd. Only the PUBLIC key goes into the image; it never contains a private key or a password.
+# What it installs (everything under /usr, the read-only part of the image, so it does not depend
+# on /home or /etc being writable; on Ubuntu Touch /home is a bind mount from userdata):
 #
-# Never publish an image modified by this script: it authorizes your key.
+#   ginkgo-debug-sshd.service  runs /usr/sbin/sshd itself on port 22: it does not depend on
+#                              ssh.service, ssh.socket or network.target. Only YOUR public key is
+#                              accepted, no passwords, no root.
+#   ginkgo-debug-logs.service  every 20 s saves dmesg, the journal, failed units, the status of
+#                              sshd and the listening ports to a directory and serves it as
+#                              http://10.15.19.82:8000/ (bound to the USB address only). It works
+#                              even when sshd does not, which is what you need to see WHY.
+#
+# Never publish an image modified by this script: it authorizes your key and opens a log page.
 # Afterwards flash it like any ubuntu.img:  fastboot flash system ubuntu.img
 set -euo pipefail
 
 usage() {
-    sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,3p;5,6p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 1
 }
 
@@ -37,37 +43,81 @@ fi
 install_into() {
     local root="$1"
     [ -x "$root/usr/sbin/sshd" ] || { echo "error: no sshd in this rootfs (openssh-server missing)" >&2; return 1; }
+    [ -x "$root/usr/bin/python3" ] || echo "warning: no python3 in this rootfs, the log page will not start" >&2
 
-    install -d "$root/usr/share/ginkgo-debug" "$root/usr/lib/ginkgo-debug"
+    # Remove the first version of this helper (a one-shot unit that started ssh.service)
+    rm -f "$root/usr/lib/systemd/system/ginkgo-debug-ssh.service" \
+          "$root/usr/lib/systemd/system/multi-user.target.wants/ginkgo-debug-ssh.service" \
+          "$root/usr/lib/ginkgo-debug/enable-ssh.sh"
+
+    install -d "$root/usr/share/ginkgo-debug" "$root/usr/lib/ginkgo-debug" \
+        "$root/usr/lib/systemd/system/multi-user.target.wants"
     install -m 644 "$PUBKEY" "$root/usr/share/ginkgo-debug/authorized_keys"
 
-    cat > "$root/usr/lib/ginkgo-debug/enable-ssh.sh" <<'SCRIPT'
+    cat > "$root/usr/lib/ginkgo-debug/collect.sh" <<'SCRIPT'
 #!/bin/sh
-# Debug helper installed by tools/enable-debug-ssh.sh: authorize the key and start sshd.
-set -eu
-user=phablet
-home=$(getent passwd "$user" | cut -d: -f6)
-group=$(id -gn "$user")
-install -d -m 700 -o "$user" -g "$group" "$home/.ssh"
-install -m 600 -o "$user" -g "$group" /usr/share/ginkgo-debug/authorized_keys "$home/.ssh/authorized_keys"
-systemctl start ssh.service
+# Save diagnostics into the directory given as $1 (best effort, every command has a timeout).
+out="$1"
+save() {
+    name="$1"
+    shift
+    { echo "# $*"; timeout 20 "$@"; } > "$out/.$name.tmp" 2>&1
+    mv "$out/.$name.tmp" "$out/$name.txt"
+}
+save dmesg dmesg
+save journal journalctl -b --no-pager -o short-monotonic
+save failed-units systemctl list-units --failed --no-pager
+save sshd-status systemctl status ginkgo-debug-sshd.service ssh.service ssh.socket --no-pager -l
+save listening ss -ltnp
+save addr ip addr
+save mounts mount
+save cmdline cat /proc/cmdline
+save date date
 SCRIPT
-    chmod 755 "$root/usr/lib/ginkgo-debug/enable-ssh.sh"
 
-    cat > "$root/usr/lib/systemd/system/ginkgo-debug-ssh.service" <<'UNIT'
+    cat > "$root/usr/lib/ginkgo-debug/serve-logs.sh" <<'SCRIPT'
+#!/bin/sh
+dir=/run/ginkgo-debug
+mkdir -p "$dir"
+echo "Ginkgo debug logs, refreshed every 20 s. Files: dmesg.txt journal.txt failed-units.txt sshd-status.txt listening.txt addr.txt mounts.txt cmdline.txt" > "$dir/index.txt"
+( while :; do /usr/lib/ginkgo-debug/collect.sh "$dir"; sleep 20; done ) &
+exec /usr/bin/python3 -m http.server 8000 --bind 10.15.19.82 --directory "$dir"
+SCRIPT
+    chmod 755 "$root/usr/lib/ginkgo-debug/collect.sh" "$root/usr/lib/ginkgo-debug/serve-logs.sh"
+
+    cat > "$root/usr/lib/systemd/system/ginkgo-debug-sshd.service" <<'UNIT'
 [Unit]
-Description=Ginkgo debug: authorize the developer SSH key and start sshd
-After=local-fs.target network.target
+Description=Ginkgo debug: key-only sshd on port 22
+After=local-fs.target
 
 [Service]
-Type=oneshot
-ExecStart=/usr/lib/ginkgo-debug/enable-ssh.sh
+RuntimeDirectory=sshd
+RuntimeDirectoryMode=0755
+ExecStart=/usr/sbin/sshd -D -e -o AuthorizedKeysFile=/usr/share/ginkgo-debug/authorized_keys -o StrictModes=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o PermitRootLogin=no -o UsePAM=yes
+Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 UNIT
-    install -d "$root/usr/lib/systemd/system/multi-user.target.wants"
-    ln -sf ../ginkgo-debug-ssh.service "$root/usr/lib/systemd/system/multi-user.target.wants/ginkgo-debug-ssh.service"
+
+    cat > "$root/usr/lib/systemd/system/ginkgo-debug-logs.service" <<'UNIT'
+[Unit]
+Description=Ginkgo debug: serve diagnostics on http://10.15.19.82:8000/
+After=local-fs.target
+
+[Service]
+ExecStart=/usr/lib/ginkgo-debug/serve-logs.sh
+# the USB address does not exist yet when this starts, keep retrying until it does
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    for u in ginkgo-debug-sshd ginkgo-debug-logs; do
+        ln -sf "../$u.service" "$root/usr/lib/systemd/system/multi-user.target.wants/$u.service"
+    done
 
     # sshd refuses to start without host keys; make them now so the first boot does not depend on
     # a writable /etc
@@ -87,4 +137,4 @@ else
     umount "$MNT"
     echo "Done. Flash it with: fastboot flash system $TARGET"
 fi
-echo "SSH key authorized. After boot: ssh phablet@10.15.19.82 (host side: 10.15.19.100/24 on the usb network interface)"
+echo "After boot: ssh phablet@10.15.19.82   and   http://10.15.19.82:8000/  (host side: 10.15.19.100/24 on the usb network interface)"

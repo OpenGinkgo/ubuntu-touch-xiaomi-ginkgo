@@ -79,11 +79,11 @@ overlay: needs 175 labels from the base
 
 ## `enable-debug-ssh.sh`
 
-`sudo tools/enable-debug-ssh.sh ubuntu.img [KEY.pub]` (or `--dir ROOTFS`): authorizes your SSH
-public key in a **local** rootfs image and makes sure sshd starts, for ports that have no UI and
-no developer mode yet. Details and why it uses a systemd unit under `/usr`:
-[testing-on-device.md](testing-on-device.md). Tested **[offline]** on a loop-mounted ext4 with a
-stubbed `ssh-keygen`; not yet on the device.
+`sudo tools/enable-debug-ssh.sh ubuntu.img [KEY.pub]` (or `--dir ROOTFS`): adds a key-only sshd
+and a log page (`http://10.15.19.82:8000/`) to a **local** rootfs image, for ports that have no UI
+and no developer mode yet. Details, the reason for installing under `/usr` and the history of the
+first (failed) version: [testing-on-device.md](testing-on-device.md). Tested **[offline]** only.
+Idempotent: running it again on a modified image replaces the old helper files.
 
 ## `collect-device-logs.sh`
 

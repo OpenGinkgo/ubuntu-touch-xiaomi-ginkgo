@@ -70,7 +70,7 @@ Report what you get either way.
 
 `ping 10.15.19.82` answering while `ssh` says *Connection refused* means the USB network works
 **[device]** and nothing listens on port 22 (developer mode is off by default). To get in anyway,
-bake a debug unit into a **local** copy of the image:
+bake a debug helper into a **local** copy of the image:
 
 ```bash
 zstd -d ubuntu.img.zst                      # if you downloaded the .zst
@@ -78,14 +78,24 @@ sudo tools/enable-debug-ssh.sh ubuntu.img   # uses ~/.ssh/id_ed25519.pub, or pas
 fastboot flash system ubuntu.img
 ```
 
-The script puts the public key and a one-shot systemd unit under `/usr` (not under `/home`: on
-Ubuntu Touch `/home` is a bind mount from the userdata partition, which would hide a key stored in
-the image). On every boot the unit copies the key into `/home/phablet/.ssh` and starts `ssh.service`.
-It also creates sshd host keys inside the image if there are none. **[offline]**: tested on a fake
-rootfs and on a loop-mounted ext4 only; it has not booted on the device. Do not publish an image
-modified this way.
+It installs two systemd services under `/usr` (not under `/home`: on Ubuntu Touch `/home` is a bind
+mount from the userdata partition, which would hide a key stored in the image):
 
-Before that, check whether anything else listens: `nc -zv 10.15.19.82 22 23 5555 8080`.
+| Service | What it does |
+| --- | --- |
+| `ginkgo-debug-sshd` | runs `/usr/sbin/sshd` itself on port 22, independent of `ssh.service`, `ssh.socket` and `network.target`; accepts only your public key (read from `/usr/share/ginkgo-debug/`), no passwords, no root |
+| `ginkgo-debug-logs` | every 20 s saves `dmesg`, the journal, failed units, the sshd status and the listening ports, and serves them at `http://10.15.19.82:8000/` (bound to the USB address only) |
+
+The log page works even when sshd does not, so it tells you why. Host keys are created inside the
+image if missing. **[offline]**: tested on a fake rootfs and a loop-mounted ext4 only. A first
+version of the helper (a one-shot unit that ran `systemctl start ssh.service`) was flashed and
+SSH was still refused; the cause was not found, which is why this version has its own sshd and the
+log page. Do not publish an image modified this way.
+
+Checks that need no reflash: wait 2-3 minutes after the reboot (the first boots are slow);
+`nc -zv 10.15.19.82 22 23 5555 8000 8080`; `sudo tcpdump -ni enx... -c 30` shows what the phone
+sends (mDNS or DHCP traffic means a userland with networking is up). The `enx...` name and MAC
+change on every boot, read it from `ip -br link`.
 
 Once inside, collect everything with one command and bring it back to the PC:
 
