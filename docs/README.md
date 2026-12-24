@@ -54,6 +54,7 @@ the canonical copy is named at the top of the page.
 | [porting-guide.md](porting-guide.md) | A generic checklist to bring up another Qualcomm device, distilled from this port |
 | [open-issues.md](open-issues.md) | What is untested, unknown or still to do |
 | [history-of-mistakes.md](history-of-mistakes.md) | Wrong turns and corrections, so you do not repeat them |
+| [mirror-gitlab.md](mirror-gitlab.md) | The read-only GitLab mirror: workflow, token, protected branches |
 
 ## Conventions
 

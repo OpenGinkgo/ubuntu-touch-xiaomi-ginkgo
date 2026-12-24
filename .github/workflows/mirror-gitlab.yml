@@ -1,0 +1,103 @@
+name: Mirror to GitLab
+
+# One-way mirror: GitHub is the source of truth, GitLab is a read-only copy.
+#
+#  - push / delete events: only the ref that changed is sent (or removed).
+#  - schedule / manual run: full sync of every branch and tag, with pruning.
+#    This also repairs refs the event path cannot see, such as tags created by
+#    other workflows through GITHUB_TOKEN (those do not trigger workflows).
+#
+# Needs the GITLAB_TOKEN secret (write_repository scope, Maintainer role).
+
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  delete:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository_owner == 'OpenGinkgo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+      GITLAB_URL: https://gitlab.com/OpenGinkgo/${{ github.event.repository.name }}.git
+      EVENT_NAME: ${{ github.event_name }}
+      REF: ${{ github.ref }}
+      DELETED_REF: ${{ github.event.ref }}
+      DELETED_TYPE: ${{ github.event.ref_type }}
+      BRANCH_DELETED: ${{ github.event.deleted }}
+    steps:
+      # A deletion needs no history, so it skips the checkout. A push only
+      # needs recent history (GitLab already has the rest); a full sync needs
+      # everything, because it prunes whatever it does not see locally.
+      - name: Checkout
+        if: github.event_name != 'delete'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '50' || '0' }}
+
+      - name: Push to GitLab
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GITLAB_TOKEN:-}" ]; then
+            echo "::error::The GITLAB_TOKEN secret is not available to this repository."
+            exit 1
+          fi
+
+          auth="$(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          gl() { git -c "http.extraheader=Authorization: Basic ${auth}" "$@"; }
+
+          git rev-parse --git-dir >/dev/null 2>&1 || git init -q
+
+          case "$EVENT_NAME" in
+            delete)
+              case "$DELETED_TYPE" in
+                branch) ref="refs/heads/${DELETED_REF}" ;;
+                tag)    ref="refs/tags/${DELETED_REF}" ;;
+                *) echo "::error::Unknown ref type '${DELETED_TYPE}'"; exit 1 ;;
+              esac
+              if gl ls-remote --exit-code "$GITLAB_URL" "$ref" >/dev/null; then
+                gl push "$GITLAB_URL" ":${ref}"
+              else
+                echo "${ref} does not exist on GitLab, nothing to delete."
+              fi
+              ;;
+
+            push)
+              if [ "$BRANCH_DELETED" = "true" ]; then
+                echo "Branch deletion, handled by the delete event."
+                exit 0
+              fi
+              gl push --force "$GITLAB_URL" "${REF}:${REF}"
+              ;;
+
+            *)
+              if [ "$(git rev-parse --is-shallow-repository)" != "false" ]; then
+                echo "::error::Full sync needs a complete clone; refusing to prune."
+                exit 1
+              fi
+              if [ -z "$(git for-each-ref --count=1 refs/remotes/origin/)" ]; then
+                echo "::error::No remote branches in the clone; refusing to prune."
+                exit 1
+              fi
+              # origin/HEAD is a pointer, not a branch: it must not become refs/heads/HEAD.
+              git remote set-head origin --delete >/dev/null 2>&1 || true
+              gl push --force --prune "$GITLAB_URL" \
+                '+refs/remotes/origin/*:refs/heads/*' \
+                '+refs/tags/*:refs/tags/*'
+              ;;
+          esac
