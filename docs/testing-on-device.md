@@ -66,6 +66,27 @@ Whether SSH is enabled and which password it takes on a fresh devel image is not
 refuses, try the `phablet` password `phablet` and look for an `adb` interface in `lsusb -v`.
 Report what you get either way.
 
+### If the connection is refused: no sshd on a fresh image
+
+`ping 10.15.19.82` answering while `ssh` says *Connection refused* means the USB network works
+**[device]** and nothing listens on port 22 (developer mode is off by default). To get in anyway,
+bake a debug unit into a **local** copy of the image:
+
+```bash
+zstd -d ubuntu.img.zst                      # if you downloaded the .zst
+sudo tools/enable-debug-ssh.sh ubuntu.img   # uses ~/.ssh/id_ed25519.pub, or pass another .pub
+fastboot flash system ubuntu.img
+```
+
+The script puts the public key and a one-shot systemd unit under `/usr` (not under `/home`: on
+Ubuntu Touch `/home` is a bind mount from the userdata partition, which would hide a key stored in
+the image). On every boot the unit copies the key into `/home/phablet/.ssh` and starts `ssh.service`.
+It also creates sshd host keys inside the image if there are none. **[offline]**: tested on a fake
+rootfs and on a loop-mounted ext4 only; it has not booted on the device. Do not publish an image
+modified this way.
+
+Before that, check whether anything else listens: `nc -zv 10.15.19.82 22 23 5555 8080`.
+
 Once inside, collect everything with one command and bring it back to the PC:
 
 ```bash
