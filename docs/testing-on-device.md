@@ -45,7 +45,7 @@ about 16 MB, see [open-issues.md](open-issues.md)).
 | Redmi logo, stays | The bootloader accepted. Linux/initrd is probably running. Look for the USB gadget `18d1:d001` for a minute or two ([halium-initrd.md](halium-initrd.md)) |
 | Redmi logo, stays, and the PC sees `1209:0004` ("Generic pid.codes Test PID") with a new `enx...` network interface | **Not** the initrd panic shell (the initrd only ever uses `18d1:d001`, checked in its scripts **[source]**). A later stage created this gadget, so the initrd got past mounting the rootfs and a userland is probably running while the screen is still on the logo. **[device]** observation, interpretation **[hypothesis]**. Use the SSH recipe below |
 | Redmi logo, restarts after about a minute | Either the initrd panicked and could not set up USB (it reboots after 60 s), or a stock kernel is running on a foreign userdata |
-| Black screen, no USB | Not distinguishable yet without a log; see the pstore item in [open-issues.md](open-issues.md) |
+| Black screen, no USB | Not distinguishable without a log; try the pstore recipe below |
 
 "Accepted" is a statement about the bootloader only.
 
@@ -111,6 +111,36 @@ scp phablet@10.15.19.82:/tmp/device-logs-*.tar.gz .
 `tools/collect-device-logs.sh` saves the kernel log, the journal, the state of the Android
 container (`lxc@android`), Android's own `logcat`/`getprop`, the display and graphics device
 nodes, the USB gadget and the udev rules in effect. Every command is best effort.
+
+## Reading the kernel log of a boot that gave no shell (pstore)
+
+The kernel has `CONFIG_PSTORE_RAM=y` and the overlay reserves `ramoops@61600000` (console 1 MB), so
+the log of the previous boot can survive a reset and show up in `/sys/fs/pstore/` of the next one
+(`console-ramoops-0`). **[source]**; nobody has done this on the device yet, so treat every step as
+an experiment.
+
+1. Build a boot image whose kernel log also contains systemd's and the journal's messages. In
+   GitHub **Actions, Run workflow**, fill `extra_cmdline` with:
+   ```
+   systemd.journald.forward_to_kmsg=1 systemd.log_target=kmsg systemd.log_level=info printk.devkmsg=on
+   ```
+   (Locally: `GINKGO_EXTRA_CMDLINE="..." ./build.sh -o out`.) The result has a command line longer
+   than 512 bytes, which mkbootimg stores in the `extra_cmdline` field of the header; whether this
+   bootloader passes that on was checked only on the image, not on the device **[offline]**. If
+   the image is rejected, drop `systemd.log_level=info` and `printk.devkmsg=on` first.
+2. Flash `dtbo.img` and `boot.img`, let the phone boot until it stops changing (3 minutes).
+3. Reset it **without powering it off for long**: hold power for about 10-15 seconds.
+4. Boot something that can read pstore and look: for example your LineageOS (flash back only
+   `boot` and `dtbo`, they are small; a large flash such as `system` may overwrite RAM
+   **[hypothesis]**), then `adb shell`, `su`, `ls -la /sys/fs/pstore` and
+   `cat /sys/fs/pstore/console-ramoops-0`. LineageOS's kernel must use the same ramoops sizes as
+   ours, which it does if it was built from the same tree **[hypothesis]**.
+5. If nothing is there: RAM was not preserved (or the other kernel lays the region out
+   differently). Say so in [open-issues.md](open-issues.md); that is a result too.
+
+Other debugging command line arguments that exist in the Halium 9 port and are **not** in ours:
+`firmware_class.path=/vendor/firmware_mnt/image` and `console=tty0`
+([willow-port.md](willow-port.md)). They can be tried through `extra_cmdline` as well.
 
 ## Reading the result with the host tools
 

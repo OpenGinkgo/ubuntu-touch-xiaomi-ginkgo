@@ -10,6 +10,12 @@ INSTALL_MOD_PATH="$(realpath $5)"
 HERE=$(pwd)
 source "${HERE}/deviceinfo"
 
+# Debug builds: append kernel arguments without editing deviceinfo (the CI exposes this as the
+# "extra_cmdline" input of the manual run). See docs/testing-on-device.md.
+if [ -n "${GINKGO_EXTRA_CMDLINE:-}" ]; then
+    deviceinfo_kernel_cmdline="$deviceinfo_kernel_cmdline $GINKGO_EXTRA_CMDLINE"
+fi
+
 kernel_arch="${deviceinfo_kernel_arch:-$deviceinfo_arch}"
 
 case "$kernel_arch" in

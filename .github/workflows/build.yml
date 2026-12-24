@@ -11,10 +11,15 @@ on:
         description: "Kernel release tag of OpenGinkgo/halium-kernel-xiaomi-ginkgo (empty: deviceinfo default)"
         required: false
         default: ""
+      extra_cmdline:
+        description: "Debug only: extra kernel command line appended to deviceinfo's (see docs/testing-on-device.md)"
+        required: false
+        default: ""
 
 env:
   ADAPTATION_TOOLS_USE_TMP_BUILD_DIR: "1"
   KERNEL_RELEASE_TAG: ${{ inputs.kernel_tag }}
+  GINKGO_EXTRA_CMDLINE: ${{ inputs.extra_cmdline }}
 
 jobs:
   kernel-check:

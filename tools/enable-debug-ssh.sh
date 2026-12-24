@@ -73,13 +73,14 @@ save addr ip addr
 save mounts mount
 save cmdline cat /proc/cmdline
 save date date
+save pstore sh -c 'ls -la /sys/fs/pstore; cat /sys/fs/pstore/console-ramoops* 2>&1'
 SCRIPT
 
     cat > "$root/usr/lib/ginkgo-debug/serve-logs.sh" <<'SCRIPT'
 #!/bin/sh
 dir=/run/ginkgo-debug
 mkdir -p "$dir"
-echo "Ginkgo debug logs, refreshed every 20 s. Files: dmesg.txt journal.txt failed-units.txt sshd-status.txt listening.txt addr.txt mounts.txt cmdline.txt" > "$dir/index.txt"
+echo "Ginkgo debug logs, refreshed every 20 s. Files: dmesg.txt journal.txt failed-units.txt sshd-status.txt listening.txt addr.txt mounts.txt cmdline.txt pstore.txt" > "$dir/index.txt"
 ( while :; do /usr/lib/ginkgo-debug/collect.sh "$dir"; sleep 20; done ) &
 exec /usr/bin/python3 -m http.server 8000 --bind 10.15.19.82 --directory "$dir"
 SCRIPT

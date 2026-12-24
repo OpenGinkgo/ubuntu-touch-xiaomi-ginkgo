@@ -44,6 +44,10 @@ sh_run os-release 'cat /etc/os-release; cat /etc/ubuntu-touch-session.d/*.conf 2
 sh_run usb-gadget 'ls /sys/class/udc; ls /sys/kernel/config/usb_gadget/*; cat /sys/kernel/config/usb_gadget/*/UDC /sys/kernel/config/usb_gadget/*/idVendor /sys/kernel/config/usb_gadget/*/idProduct'
 sh_run network 'ip addr; ip route'
 
+# Previous boot's kernel log, if the reset kept the ramoops region
+sh_run pstore 'ls -la /sys/fs/pstore; cat /sys/fs/pstore/console-ramoops* 2>&1'
+sh_run device-tree-memory 'ls /proc/device-tree/reserved-memory; for n in /proc/device-tree/reserved-memory/*/reg; do echo $n; od -An -tx1 $n; done'
+
 # Services: Android container, display manager, session
 run failed-units systemctl list-units --failed --no-pager
 sh_run services 'systemctl status lxc-android-config.service lxc@android.service lightdm.service --no-pager -l'

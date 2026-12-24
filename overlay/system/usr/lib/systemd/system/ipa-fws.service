@@ -1,0 +1,10 @@
+[Unit]
+Description=IPA firmware loader and WLAN enable (ported from the Halium 9 port)
+After=lxc-android-config.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/ginkgo/ipa-fws.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -29,23 +29,23 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 ## Debuggability
 
-- **No `pstore`/`ramoops`.** The stock DTB reserves `ramoops@61600000` (4 MB: console 1 MB,
-  pmsg 2 MB, record 512 KB). To read the previous boot's kernel log from another ROM: enable
-  `CONFIG_PSTORE`, `PSTORE_CONSOLE`, `PSTORE_PMSG`, `PSTORE_RAM` and add that node to our DT
-  (patch the DTS in CI). The phone must reset without losing RAM; a forced power-button reset may
-  not preserve it.
+- **pstore/ramoops is configured but never read.** The kernel has `CONFIG_PSTORE_RAM=y` and our
+  overlay adds `ramoops@61600000` (4 MB: console 1 MB, pmsg 2 MB, record 512 KB, like stock)
+  **[source]**. Nobody has tried to read `/sys/fs/pstore` after a reset; the phone must reset
+  without losing RAM, and a forced power-button reset may not preserve it. Recipe:
+  [testing-on-device.md](testing-on-device.md).
 - **Serial console.** `earlycon=msm_geni_serial,0x4a90000` is in the command line, but nobody
   has attached a UART.
 
 ## Hardware
 
 - **Wi-Fi.** The driver (`qcacld-3.0`, `CONFIG_QCA_CLD_WLAN=m`) is built as a module, but
-  `deviceinfo_kernel_disable_modules="true"` and the kernel release ships no modules. Install and load
-  `wlan.ko`, check the vermagic; the stock vendor module will probably not match.
-- **Memory map.** The stock DTB shifts the ADSP/IPA/GPU regions by `+0x400000` and makes the ADSP
-  region 4 MB bigger. If the Xiaomi firmware blobs are used, our DT must agree with them.
-- **`slotselect` in the DTB.** The LineageOS tree says `wait,slotselect,avb` for the vendor
-  partition but this device is A-only.
+  the driver is built into the kernel now (`CONFIG_QCA_CLD_WLAN=y`), so there is no module to match.
+  It still needs the vendor firmware and config files, and the `ipa_fws` helper from the willow
+  port ([willow-port.md](willow-port.md)) enables the WLAN device node.
+- **Memory map and `slotselect`.** The *base* DTB differs from stock here, but the Ginkgo overlay
+  overrides both (ADSP `0x2200000`, IPA/GPU regions, vendor `fsmgr_flags = "wait,avb"`)
+  **[source]**. Confirm on a running device with `/proc/device-tree`.
 - **Everything else:** modem, audio, camera, GPU (Adreno 610), sensors, NFC, fingerprint, GPS,
   display brightness, battery/charging: not tried.
 

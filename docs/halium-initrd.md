@@ -114,8 +114,8 @@ cat /proc/cmdline
 
 ## No log when it hangs
 
-Our kernel has no `pstore` and the DTB no `ramoops` node, so a hang leaves nothing to read
-afterwards. The stock DTB has `ramoops@61600000`. Enabling `CONFIG_PSTORE`, `PSTORE_CONSOLE`,
-`PSTORE_PMSG`, `PSTORE_RAM` and adding that node would let another ROM read the previous
-kernel's log from `/sys/fs/pstore/`. This has not been done. See
-[open-issues.md](open-issues.md).
+The kernel has `CONFIG_PSTORE_RAM=y` and the overlay adds the `ramoops@61600000` node, so the
+previous boot's kernel log should be readable from `/sys/fs/pstore/` of the next boot (the
+initrd's `tell_kmsg` lines and, with the extra command line in
+[testing-on-device.md](testing-on-device.md), systemd's too). **[source]**: configured, never read
+on the device. Earlier versions of this page said pstore was missing; that was wrong.

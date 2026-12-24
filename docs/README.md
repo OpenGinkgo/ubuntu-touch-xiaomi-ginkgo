@@ -48,6 +48,7 @@ the canonical copy is named at the top of the page.
 | [build-pipeline.md](build-pipeline.md) | `deviceinfo` explained, the CI jobs, every build error we hit and its fix |
 | [halium-initrd.md](halium-initrd.md) | What the Halium initrd does, the USB debug shell, `systempart`, how to debug a failed boot |
 | [udev-rules.md](udev-rules.md) | `70-ginkgo.rules`: origin, location, caveats |
+| [willow-port.md](willow-port.md) | What the Halium 9 community port of the same SoC contains and what we took from it |
 | [tools.md](tools.md) | Every script in `tools/`, with usage and sample output |
 | [testing-on-device.md](testing-on-device.md) | Safe flashing procedure, backups, how to read the results |
 | [porting-guide.md](porting-guide.md) | A generic checklist to bring up another Qualcomm device, distilled from this port |

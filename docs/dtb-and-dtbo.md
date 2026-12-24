@@ -88,7 +88,7 @@ Both are 4.14 Qualcomm trees with identical match keys (`qcom,msm-id = <0x18a 0x
 | `/firmware/android/vbmeta` `parts` | `vbmeta,boot,system,vendor,dtbo` | adds `,recovery` |
 | `/reserved-memory/pil_adsp_region` | `0x55300000`, size `0x1e00000` | size `0x2200000` (+4 MB) |
 | `ips_fw_region`, `ipa_gsi_region`, `gpu_region` | at `0x57100000`, `0x57110000`, `0x57115000` | shifted by `+0x400000` to `0x57500000`, `0x57510000`, `0x57515000` |
-| `/reserved-memory/ramoops@61600000` | absent | present: 4 MB, console 1 MB, pmsg 2 MB, record 512 KB |
+| `/reserved-memory/ramoops@61600000` | absent in the base; **added by our overlay** (`ginkgo-trinket-memory.dtsi`, same values) | present: 4 MB, console 1 MB, pmsg 2 MB, record 512 KB |
 | `/soc/snfuse@0xA4128` (`qcom,sn-fuse`) | absent | present |
 | `/__symbols__` | has `cdc_dmic*`, `spkr_1_sd_n_*`, `wsa_swr_*`, `reserved_memory` | has `cam_sel_*`, `ant_check_default`, `backlight_therm_default`, `pri_i2s_*`, `msm_gpio_92/93`, `ramoops_mem`, `sn_fuse`, ... |
 
@@ -96,9 +96,14 @@ Nobody has yet tested whether the bootloader cares about any of these beyond the
 The `slotselect`, `reserved-memory` and `/soc` swaps (Y1, Y2, Y4) were never flashed.
 **[hypothesis]** that they do not matter for the bootloader.
 
-They may matter later for the running system: the ADSP/IPA/GPU memory map must agree with the
-real Xiaomi firmware, and the `ramoops` node would give us post-mortem kernel logs (see
-[open-issues.md](open-issues.md)).
+**Correction (a mistake in earlier versions of this page).** The table compares *base* DTBs. At
+boot the bootloader merges our `dtbo` overlay on top, and the Ginkgo overlay
+(`ginkgo-trinket.dtsi` and its includes) overrides several of these items: the vendor `fsmgr_flags`
+(`wait,avb`, so no `slotselect`), the ADSP/IPA/GPU memory regions
+(`ginkgo-trinket-memory.dtsi`: ADSP `0x2200000`, IPA firmware at `0x57500000`, ...) and it adds
+the `ramoops@61600000` node with the stock sizes. So the *running* tree most likely agrees with the
+stock one on these points. **[source]**: read from the DTS sources; the merged tree was never
+dumped from a running device (`/proc/device-tree` would show it).
 
 ## What the build does now
 
