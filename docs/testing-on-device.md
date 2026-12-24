@@ -43,10 +43,43 @@ about 16 MB, see [open-issues.md](open-issues.md)).
 | --- | --- |
 | Back in fastboot after a fraction of a second | The bootloader **rejected** the image. Most likely the DTB/dtbo pair, or a malformed image. See [bootloader-behavior.md](bootloader-behavior.md) |
 | Redmi logo, stays | The bootloader accepted. Linux/initrd is probably running. Look for the USB gadget `18d1:d001` for a minute or two ([halium-initrd.md](halium-initrd.md)) |
+| Redmi logo, stays, and the PC sees `1209:0004` ("Generic pid.codes Test PID") with a new `enx...` network interface | **Not** the initrd panic shell (the initrd only ever uses `18d1:d001`, checked in its scripts **[source]**). A later stage created this gadget, so the initrd got past mounting the rootfs and a userland is probably running while the screen is still on the logo. **[device]** observation, interpretation **[hypothesis]**. Use the SSH recipe below |
 | Redmi logo, restarts after about a minute | Either the initrd panicked and could not set up USB (it reboots after 60 s), or a stock kernel is running on a foreign userdata |
 | Black screen, no USB | Not distinguishable yet without a log; see the pstore item in [open-issues.md](open-issues.md) |
 
 "Accepted" is a statement about the bootloader only.
+
+## Getting a shell on a booted userland (Ubuntu Touch)
+
+When the PC shows a new `enx...` interface, the phone is probably running Ubuntu Touch. The usual
+address of a Ubuntu Touch device on USB is `10.15.19.82`, the host side `10.15.19.100`
+(**[hypothesis]** for this device: nobody has connected yet).
+
+```bash
+lsusb -v -d 1209:0004 2>/dev/null | grep -i "iManufacturer\|iProduct\|iSerial"   # who made the gadget
+sudo ip addr add 10.15.19.100/24 dev enxXXXXXXXXXXXX     # your interface name, see `ip -br link`
+ping -c 3 10.15.19.82
+ssh phablet@10.15.19.82
+```
+
+Whether SSH is enabled and which password it takes on a fresh devel image is not known yet. If it
+refuses, try the `phablet` password `phablet` and look for an `adb` interface in `lsusb -v`.
+Report what you get either way.
+
+Once inside, collect everything with one command and bring it back to the PC:
+
+```bash
+# PC
+scp tools/collect-device-logs.sh phablet@10.15.19.82:/tmp/
+# phone
+sudo bash /tmp/collect-device-logs.sh
+# PC
+scp phablet@10.15.19.82:/tmp/device-logs-*.tar.gz .
+```
+
+`tools/collect-device-logs.sh` saves the kernel log, the journal, the state of the Android
+container (`lxc@android`), Android's own `logcat`/`getprop`, the display and graphics device
+nodes, the USB gadget and the udev rules in effect. Every command is best effort.
 
 ## Reading the result with the host tools
 

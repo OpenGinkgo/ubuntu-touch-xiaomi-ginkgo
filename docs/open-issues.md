@@ -6,7 +6,7 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 | Item | Status |
 | --- | --- |
-| Halium initrd | **[device]** it starts (commit `d86b27b`: the PC sees a USB device, no hang). **Record** `lsusb` and `dmesg` on the PC: `18d1:d001` means the panic shell (rootfs not found), anything else means the initrd got further |
+| Halium initrd and rootfs | **[device]** the initrd runs and the PC sees `1209:0004` plus a new `enx...` network interface, **not** the panic id `18d1:d001`; so a later stage probably runs (**[hypothesis]**). Next: SSH in, see [testing-on-device.md](testing-on-device.md) |
 | Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
 | Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
 | Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |

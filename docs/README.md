@@ -22,7 +22,7 @@ Every non-trivial claim carries one of these tags. Please keep them when you edi
 | Kernel builds in CI | done in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main), `--dtbs-only` verified **[offline]**, full CI build not run yet |
 | `boot.img` from a downloaded kernel release layout | works **[offline]**; the complete CI run (with a real release and the recovery ramdisk) has not run yet |
 | Bootloader accepts our `boot.img` (kernel + DTB + Halium ramdisk) | **works with our own `dtbo.img`** **[device]** |
-| Halium initrd runs | **[device]**: with the build of commit `d86b27b` the initrd started and the PC saw a USB device; the phone stays on the Redmi logo. The USB id and whether it was the panic shell (`18d1:d001`) were **not recorded** |
+| Halium initrd runs, a later stage creates a USB gadget | **[device]**: the PC sees `1209:0004` and a new network interface (not the panic id `18d1:d001`); the screen stays on the Redmi logo |
 | `ubuntu.img` rootfs boots to Lomiri | no UI yet; next step, see [open-issues.md](open-issues.md) |
 | Wi-Fi, modem, audio, camera, GPU | not tried |
 
