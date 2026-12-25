@@ -110,22 +110,29 @@ Smaller finding: `servicemanager` (pid 33, `/dev/binder`) logs `Parcel: Expectin
 the Ubuntu side seems to use the wrong binder protocol level for Android 11 (probably a gbinder
 API-level setting) **[hypothesis]**. Not related to the display.
 
-### Result of `selinux=0` **[device]**
+### Result of `selinux=0` **[device]**: wrong direction
 
 Kernel with `CONFIG_SECURITY_SELINUX_BOOTPARAM=y`, `extra_cmdline` starting with `selinux=0`:
 
 - `dmesg`: `SELinux:  Disabled at boot.`
-- The `display.qservice` / `PerMgrSrv` errors are gone from the container's `logcat`, and
-  `android.hardware.graphics.composer@2.4-service` stays up (pid 217, state `S`; it only logs
-  `SDM: HWCSession::UEventThread: UEvent dropped. No uevent listener.`). So the SELinux
-  explanation for the refused registrations is now supported by a change on the device.
-- `lightdm` still fails: `lsc-wrapper` starts `unity-system-compositor`, which dies after ~0.1 s
-  with `Exception while creating graphics platform`. `Failed to find the current VT` is only a
-  note that VT switching is unavailable. The log does not say why `graphics-android2.so` fails;
-  this is the next open point.
-- `ueventd: Cannot get SELinux label ...` lines are expected with SELinux off.
+- The old `display.qservice` / `PerMgrSrv` errors disappear, but only because the next process
+  never gets that far. `/vendor/bin/vndservicemanager` now **aborts at start**, in a loop (init
+  restarts it every 5 s, `received signal 6`):
+  `F vndservicemanager: Check failed: selinux_status_open(true ) >= 0`, from
+  `android::Access::Access()`. `keystore` aborts too: `SELinux: Could not acquire target context.`
+  The `servicemanager` and `hwservicemanager` of the system image keep running.
+- Without a context manager on `/dev/vndbinder`, the composer's main thread sleeps in a loop
+  (`ProcessState: Not able to get context object on /dev/vndbinder`) and never registers
+  `IComposer` or `IDisplayConfig` (`lshal` lists the allocator, `display.color`, wifidisplay,
+  but no composer). `hwservicemanager` logs `IComposer/default is not registered` every second.
+- So Mir's `Exception while creating graphics platform` is explained by the missing composer
+  **[hypothesis]** (libhybris asks `hwservicemanager` for it); `test_hwcomposer` prints nothing.
+- `lightdm`'s `Failed to find the current VT` is only a note, not the error.
 
-### Test: turn SELinux off with the kernel command line
+Conclusion: the vendor binaries need SELinux **enabled** (`/sys/fs/selinux/status` must exist) and
+a **loaded policy** that defines the `service_manager` class. `selinux=0` is not a fix.
+
+### Test that was run: turn SELinux off with the kernel command line
 
 The kernel had no `selinux=` parameter. It now has (`CONFIG_SECURITY_SELINUX_BOOTPARAM=y`, default
 still on). With `selinux=0` the kernel registers no SELinux hooks and no `selinuxfs`, so
@@ -142,8 +149,50 @@ still on). With `selinux=0` the kernel registers no SELinux hooks and no `selinu
    Success looks like `hwcomposer-2-4` staying up and Lomiri appearing. If the screen stays dark,
    send `logcat` and `journalctl -u lightdm` again.
 
+## The policy loaded at run time works **[device]**
+
+Image without `selinux=0` (Actions build #39). In the running phone (container already up,
+`enforce` = 0, `policyvers` = 31):
+
+```
+sudo dd if=/android/vendor/etc/selinux/precompiled_sepolicy of=/sys/fs/selinux/load bs=64M
+```
+
+- 892712 bytes written in one `write` (`0+1 records`), no error.
+- `vndservicemanager` logs `Loaded service_contexts from /vendor/etc/selinux/vndservice_contexts`
+  and `received policyload notice`. From then on it only prints `avc: denied ... permissive=1`
+  for `display.qservice` and `vendor.qcom.PeripheralManager`: permissive, so the requests succeed.
+- The composer (`android.hardware.graphics.composer@2.4-service`, restarted by `init`) now shows in
+  `lshal` as `IComposer/default` for 2.1, 2.2, 2.3 and 2.4 **[device]**.
+- Side effects seen: `avc: denied` audit lines in `dmesg` (unlabeled files, permissive), `bluebinder`
+  restarting (`init: sys_prop: invalid command 2`, counter at 53 after 90 s), `adsprpcd`
+  write denials (permissive). Not looked at yet.
+- Reported but not seen in logs: loading the policy **before** starting the container makes
+  `/init second_stage` segfault right after the container mounts `selinuxfs`. Hence the order below.
+- Not yet known whether Lomiri then starts: the result of `systemctl restart lightdm` was not reported.
+
+`/etc/gbinder.conf` is all comments and `/etc/gbinder.d/` is empty. libgbinder then uses its default
+protocol, which matches the `Parcel ... SYST` errors in `servicemanager` and probably the
+`bluebinder` loop **[hypothesis]**; `[General] ApiLevel = 30` is the candidate fix, not done.
+
+### Automation (not yet tested on the device)
+
+- `overlay/system/usr/lib/ginkgo/load-selinux-policy.sh`: waits for the vendor policy and for
+  `vndservicemanager`, refuses to run if the kernel is enforcing, loads the policy with `dd`, then
+  waits until `lshal` shows `IComposer@2.4/default`.
+- `ginkgo-selinux-policy.service`: `After=lxc-android-config.service`, `Before=lightdm.service`,
+  enabled through `multi-user.target.wants`.
+- `deviceinfo_use_overlaystore` is no longer set, so the overlay is copied into the rootfs at build
+  time (new files used to be ignored). This also activates the other overlay items for the first
+  time: `70-ginkgo.rules`, `ipa-fws.service`, the `repowerd` drop-in and the ofono RIL file. If the
+  boot regresses, those are the suspects besides the new unit.
+
 ## Next steps
 
-1. Find why Mir's `graphics-android2` platform cannot be created (run it by hand with debug output).
-2. Decide between a permanent `selinux=0` in `deviceinfo` and loading a real policy.
-3. Fix the overlay markers (one change at a time).
+1. Flash the image with the automation (no `selinux=0`), check `journalctl -u ginkgo-selinux-policy`
+   and whether Lomiri comes up.
+2. If Mir still fails, run it by hand with debug output; if `lightdm` starts, check the
+   `bluebinder` loop and the gbinder API level.
+3. Find out why `init second_stage` crashes when the policy is loaded before the container starts
+   (`lxc-start -n android -F -l DEBUG -o /tmp/lxc.log`); the clean fix would let Android's own
+   init load the policy.

@@ -1,0 +1,14 @@
+[Unit]
+Description=Load the Android SELinux policy into the kernel
+Documentation=https://github.com/OpenGinkgo/ubuntu-touch-xiaomi-ginkgo/blob/main/docs/first-userland-boot.md
+After=lxc-android-config.service
+Before=lightdm.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/ginkgo/load-selinux-policy.sh
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

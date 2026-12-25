@@ -90,4 +90,6 @@ deviceinfo_recovery_partition_size="67108864"
 # Rootfs
 deviceinfo_rootfs_image_sector_size="4096"
 deviceinfo_system_partition_size="3584M"
-deviceinfo_use_overlaystore="true"
+# Not set on purpose: build.sh then uses the "usrmerge" mode and the files in overlay/ are copied into
+# the rootfs at build time. With "overlaystore" they are only bind-mounted over files that already exist,
+# so new files (units, udev rules, drop-ins) were never applied. See docs/udev-rules.md.

@@ -19,7 +19,7 @@ Keys we set, grouped:
 | Boot image | `bootimg_header_version`, `flash_*`, `bootimg_os_*`, `bootimg_partition_size` | see [boot-image-layout.md](boot-image-layout.md) |
 | DT | `dtb` | path of `trinket.dtb` inside the kernel layout, see [dtb-and-dtbo.md](dtb-and-dtbo.md) |
 | Ramdisks | `prebuilt_boot_ramdisk_source`, `prebuilt_recovery_ramdisk_source`, `has_recovery_partition`, `use_unified_recovery` | prebuilt Halium initrd and UBports recovery |
-| Rootfs | `rootfs_image_sector_size`, `system_partition_size`, `use_overlaystore` | `4096`, `3584M`, `true` |
+| Rootfs | `rootfs_image_sector_size`, `system_partition_size` (`use_overlaystore` is deliberately unset, see [udev-rules.md](udev-rules.md)) | `4096`, `3584M` |
 | Command line | `kernel_cmdline` | see [boot-image-layout.md](boot-image-layout.md) |
 
 `deviceinfo` is ordinary shell: **any non-empty string counts as "set"**. A value like

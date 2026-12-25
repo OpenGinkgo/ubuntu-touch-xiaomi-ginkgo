@@ -30,13 +30,15 @@ device-node list carries over. Nothing in the file has been checked against the 
 
 - in `usrmerge` mode moves `system/lib` to `system/usr/lib` (because `/lib` is a symlink to
   `/usr/lib` on current Ubuntu);
-- in `overlaystore` mode (**ours**: `deviceinfo_use_overlaystore=true`) moves everything under
+- in `overlaystore` mode (selected by **any non-empty** `deviceinfo_use_overlaystore`, even `false`; it was ours until the boot test showed that `mount-halium-overlay` applied only files that already exist) moves everything under
   `system/` to `system/opt/halium-overlay/` and does **no** such conversion.
 
 A `lib/` directory in the overlay could therefore conflict with the `/lib` symlink at runtime
 **[hypothesis]**. Using `usr/lib` works in both modes **[source]**.
 
 ## How the rules reach the rootfs
+
+**Update:** `build.sh` picks `usrmerge` mode when `deviceinfo_use_overlaystore` is empty, and we now leave it unset. The overlay is then copied into the rootfs at build time, so `70-ginkgo.rules` and the units are normal files. The notes below describe the old `overlaystore` mode.
 
 - In `overlaystore` mode the tarball stores the overlay under `system/opt/halium-overlay/`
   (path **[source]**: `build-tarball-mainline.sh`). How the Ubuntu Touch image applies that
