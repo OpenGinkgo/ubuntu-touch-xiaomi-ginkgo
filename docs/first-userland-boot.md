@@ -110,6 +110,21 @@ Smaller finding: `servicemanager` (pid 33, `/dev/binder`) logs `Parcel: Expectin
 the Ubuntu side seems to use the wrong binder protocol level for Android 11 (probably a gbinder
 API-level setting) **[hypothesis]**. Not related to the display.
 
+### Result of `selinux=0` **[device]**
+
+Kernel with `CONFIG_SECURITY_SELINUX_BOOTPARAM=y`, `extra_cmdline` starting with `selinux=0`:
+
+- `dmesg`: `SELinux:  Disabled at boot.`
+- The `display.qservice` / `PerMgrSrv` errors are gone from the container's `logcat`, and
+  `android.hardware.graphics.composer@2.4-service` stays up (pid 217, state `S`; it only logs
+  `SDM: HWCSession::UEventThread: UEvent dropped. No uevent listener.`). So the SELinux
+  explanation for the refused registrations is now supported by a change on the device.
+- `lightdm` still fails: `lsc-wrapper` starts `unity-system-compositor`, which dies after ~0.1 s
+  with `Exception while creating graphics platform`. `Failed to find the current VT` is only a
+  note that VT switching is unavailable. The log does not say why `graphics-android2.so` fails;
+  this is the next open point.
+- `ueventd: Cannot get SELinux label ...` lines are expected with SELinux off.
+
 ### Test: turn SELinux off with the kernel command line
 
 The kernel had no `selinux=` parameter. It now has (`CONFIG_SECURITY_SELINUX_BOOTPARAM=y`, default
@@ -129,6 +144,6 @@ still on). With `selinux=0` the kernel registers no SELinux hooks and no `selinu
 
 ## Next steps
 
-1. Test `selinux=0` as described above.
-2. If it works: decide between a permanent `selinux=0` in `deviceinfo` and loading a real policy.
+1. Find why Mir's `graphics-android2` platform cannot be created (run it by hand with debug output).
+2. Decide between a permanent `selinux=0` in `deviceinfo` and loading a real policy.
 3. Fix the overlay markers (one change at a time).

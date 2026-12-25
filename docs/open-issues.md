@@ -7,7 +7,7 @@ What is not done, not tested, or not understood. Contributions welcome.
 | Item | Status |
 | --- | --- |
 | Reset loop at about 14.7 s | **fixed [device]** by the kernel MTP/PTP patch: the phone stays up. See [first-userland-boot.md](first-userland-boot.md) |
-| No UI: Mir fails to create the graphics platform | **[device]** `hwcomposer-2-4` cannot get `display.qservice`; `vndservicemanager` logs `Unknown class service_manager` (no SELinux policy in the container). Test: `selinux=0` in `extra_cmdline` **[hypothesis]**, see [first-userland-boot.md](first-userland-boot.md) |
+| No UI: Mir fails to create the graphics platform | **[device]** with `selinux=0` the composer stays up, but `unity-system-compositor` still dies with `Exception while creating graphics platform` (`graphics-android2`); the reason is not logged yet, see [first-userland-boot.md](first-userland-boot.md) |
 | Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
 | Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
 | Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |
