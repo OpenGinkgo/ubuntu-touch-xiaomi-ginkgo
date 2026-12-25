@@ -58,9 +58,35 @@ started later) and why the network interface changes its MAC address on every at
 - An earlier boot ended at 9.1 s without any oops text in the surviving console log; its cause
   is unknown. If the MTP fix does not change that, look there.
 
+## Result of the kernel fix **[device]**
+
+Same image, no `mask`, kernel with the MTP/PTP patch (`extra_cmdline` with the systemd log flags):
+
+- **No reset.** The phone stayed up until the tester powered it off, 338 s after boot. The oops is gone.
+- **The Android container runs fully.** `hwservicemanager` works, `bluebinder` connects to the
+  HIDL bluetooth service, and the vendor HALs start (`vendor.hwcomposer-2-4`,
+  `vendor.qti.hardware.display.allocator`, `gpu`, `vendor.light-qti`, `vendor.power`, sensors).
+- **SSH exists, on port 8022.** `usb-moded-ssh.service` runs
+  `sshd -D -o PasswordAuthentication=yes -o PermitEmptyPasswords=yes -o PermitRootLogin=no -o ListenAddress=10.15.19.82:8022`.
+  Port 22 is not used, which is why every earlier attempt on 22 was refused. Whether `phablet`
+  accepts an empty password is untested.
+- **No UI.** `lightdm` starts `unity-system-compositor` (Mir) five times in a row, each time
+  `Exception while creating graphics platform` (`graphics-android2.so`), and gives up at 19.7 s
+  (`Start request repeated too quickly`). Mir's log does not say why.
+- **`vendor.hwcomposer-2-4` restarts every ~5 s** (13.4, 19.9, 25.0, 30.2, 35.4 s ...), so it
+  probably crashes in a loop **[hypothesis]**: the exit reason is not in the kernel log. The Android
+  `logcat` of the container is the missing piece.
+- `hwservicemanager` reports `vendor.display.config@2.0::IDisplayConfig/default` not found once per second.
+- Android `init` still cannot create cgroups (`/acct` read-only, no `/dev/stune`, no
+  `/dev/cpuset/camera-daemon`); every service logs `createProcessGroup ... Read-only file system`.
+- **`fastboot -w` breaks the metadata partition.** It is left raw and
+  `mount: /android/metadata: wrong fs type` appears; earlier boots mounted it. Do not erase it
+  between tests, or recreate an ext4 filesystem on it from the recovery.
+- The clock warnings at 20.6 s come from the camera driver probe (CSID/CPP) and look harmless.
+
 ## Next steps
 
-1. Build the kernel with the MTP fix, boot, and see how far the userland gets.
-2. If the Android container still fights `usb-moded` for the gadget, replace or stub the vendor
-   USB `.rc` in the Android overlay.
-3. Fix the overlay markers.
+1. Get a shell: `ssh -p 8022 phablet@10.15.19.82` (try an empty password), then run
+   `tools/collect-device-logs.sh` and read the container's `logcat`.
+2. Find why the composer fails and what Mir needs (`lsc-wrapper`, `hwcomposer`, `/dev/graphics`).
+3. Fix the overlay markers (one change at a time).

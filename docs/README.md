@@ -22,7 +22,7 @@ Every non-trivial claim carries one of these tags. Please keep them when you edi
 | Kernel builds in CI | done in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main), `--dtbs-only` verified **[offline]**, full CI build not run yet |
 | `boot.img` from a downloaded kernel release layout | works **[offline]**; the complete CI run (with a real release and the recovery ramdisk) has not run yet |
 | Bootloader accepts our `boot.img` (kernel + DTB + Halium ramdisk) | **works with our own `dtbo.img`** **[device]** |
-| Halium initrd and userland start | **[device]**: systemd, the Android container and `usb-moded` run, then the phone resets at about 14.7 s because of a kernel MTP/PTP NULL dereference; fix in the kernel repository, **untested on device**, see [first-userland-boot.md](first-userland-boot.md) |
+| Halium initrd and userland start | **[device]**: systemd, the Android container and the vendor HALs run and the phone stays up (after the kernel MTP fix); Lomiri does not start: Mir cannot create the graphics platform, see [first-userland-boot.md](first-userland-boot.md) |
 | `ubuntu.img` rootfs boots to Lomiri | no UI yet; next step, see [open-issues.md](open-issues.md) |
 | Wi-Fi, modem, audio, camera, GPU | not tried |
 

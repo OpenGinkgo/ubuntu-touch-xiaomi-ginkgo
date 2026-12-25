@@ -59,7 +59,7 @@ address of a Ubuntu Touch device on USB is `10.15.19.82`, the host side `10.15.1
 lsusb -v -d 1209:0004 2>/dev/null | grep -i "iManufacturer\|iProduct\|iSerial"   # who made the gadget
 sudo ip addr add 10.15.19.100/24 dev enxXXXXXXXXXXXX     # your interface name, see `ip -br link`
 ping -c 3 10.15.19.82
-ssh phablet@10.15.19.82
+ssh -p 8022 phablet@10.15.19.82
 ```
 
 Whether SSH is enabled and which password it takes on a fresh devel image is not known yet. If it
@@ -69,7 +69,9 @@ Report what you get either way.
 ### If the connection is refused: no sshd on a fresh image
 
 `ping 10.15.19.82` answering while `ssh` says *Connection refused* means the USB network works
-**[device]** and nothing listens on port 22 (developer mode is off by default). To get in anyway,
+**[device]** and nothing listens on port 22. **Ubuntu Touch's own sshd uses port 8022** (`usb-moded-ssh.service`,
+see [first-userland-boot.md](first-userland-boot.md)), so try `ssh -p 8022 phablet@10.15.19.82` first. The rest of
+this section is the fallback when even that is closed (developer mode is off by default). To get in anyway,
 bake a debug helper into a **local** copy of the image:
 
 ```bash
