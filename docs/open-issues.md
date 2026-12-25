@@ -6,8 +6,10 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 | Item | Status |
 | --- | --- |
-| Confirm the Halium initrd really runs: USB gadget `18d1:d001` and telnet | **not verified**. The matched DTB/dtbo pair gets past the bootloader; nothing after that has been observed |
-| Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | not tried |
+| Reset loop at about 14.7 s | **fixed [device]** by the kernel MTP/PTP patch: the phone stays up. See [first-userland-boot.md](first-userland-boot.md) |
+| No UI at boot: Mir cannot find a VT | **[device]** with the policy loaded and `--console-provider=none` the wizard starts; the kernel gets `CONFIG_VT=y` so `lsc-wrapper` works unchanged (untested); see [first-userland-boot.md](first-userland-boot.md) |
+| Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
+| Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
 | Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |
 
 ## Never tested (do not assume)
@@ -28,23 +30,21 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 ## Debuggability
 
-- **No `pstore`/`ramoops`.** The stock DTB reserves `ramoops@61600000` (4 MB: console 1 MB,
-  pmsg 2 MB, record 512 KB). To read the previous boot's kernel log from another ROM: enable
-  `CONFIG_PSTORE`, `PSTORE_CONSOLE`, `PSTORE_PMSG`, `PSTORE_RAM` and add that node to our DT
-  (patch the DTS in CI). The phone must reset without losing RAM; a forced power-button reset may
-  not preserve it.
+- **pstore works [device].** After a reset, `systemd-pstore` archives `console-ramoops-0`,
+  `dmesg-ramoops-*` (oops/panic dumps) and `pmsg-ramoops-0` into `/var/lib/systemd/pstore/`; read
+  them from the recovery. Recipe: [testing-on-device.md](testing-on-device.md).
 - **Serial console.** `earlycon=msm_geni_serial,0x4a90000` is in the command line, but nobody
   has attached a UART.
 
 ## Hardware
 
 - **Wi-Fi.** The driver (`qcacld-3.0`, `CONFIG_QCA_CLD_WLAN=m`) is built as a module, but
-  `deviceinfo_kernel_disable_modules="true"` and the kernel release ships no modules. Install and load
-  `wlan.ko`, check the vermagic; the stock vendor module will probably not match.
-- **Memory map.** The stock DTB shifts the ADSP/IPA/GPU regions by `+0x400000` and makes the ADSP
-  region 4 MB bigger. If the Xiaomi firmware blobs are used, our DT must agree with them.
-- **`slotselect` in the DTB.** The LineageOS tree says `wait,slotselect,avb` for the vendor
-  partition but this device is A-only.
+  the driver is built into the kernel now (`CONFIG_QCA_CLD_WLAN=y`), so there is no module to match.
+  It still needs the vendor firmware and config files, and the `ipa_fws` helper from the willow
+  port ([willow-port.md](willow-port.md)) enables the WLAN device node.
+- **Memory map and `slotselect`.** The *base* DTB differs from stock here, but the Ginkgo overlay
+  overrides both (ADSP `0x2200000`, IPA/GPU regions, vendor `fsmgr_flags = "wait,avb"`)
+  **[source]**. Confirm on a running device with `/proc/device-tree`.
 - **Everything else:** modem, audio, camera, GPU (Adreno 610), sensors, NFC, fingerprint, GPS,
   display brightness, battery/charging: not tried.
 
@@ -72,3 +72,10 @@ What is not done, not tested, or not understood. Contributions welcome.
   kernel.
 - The generic build scripts could use a unit test for `fetch-kernel.sh` (today it was exercised by hand with a local release directory).
 - The first full CI run with a real kernel release (`kernel-check` through `devel-flashable`) is still to be seen; see the status table in [build-pipeline.md](build-pipeline.md).
+
+## After the first Lomiri boot
+
+Click apps (AppArmor), camera, audio, Bluetooth and suspend: see the table in
+[first-userland-boot.md](first-userland-boot.md). AppArmor and SELinux cannot both be active in this
+4.14 kernel; whichever is chosen, the other side needs a workaround (see the kernel repo's
+`docs/kernel-config.md`).

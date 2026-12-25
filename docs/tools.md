@@ -77,6 +77,22 @@ overlay: needs 175 labels from the base
        ...
 ```
 
+## `enable-debug-ssh.sh`
+
+`sudo tools/enable-debug-ssh.sh ubuntu.img [KEY.pub]` (or `--dir ROOTFS`): adds a key-only sshd
+and a log page (`http://10.15.19.82:8000/`) to a **local** rootfs image, for ports that have no UI
+and no developer mode yet. Details, the reason for installing under `/usr` and the history of the
+first (failed) version: [testing-on-device.md](testing-on-device.md). Tested **[offline]** only.
+Idempotent: running it again on a modified image replaces the old helper files.
+
+## `collect-device-logs.sh`
+
+Runs **on the phone** (over SSH) and writes one `device-logs-<time>.tar.gz`: kernel and system
+journal, failed units, the Android container state, `getprop`/`logcat` from inside it, display and
+graphics nodes, USB gadget, mounts and the udev rules in effect. Usage and when to use it:
+[testing-on-device.md](testing-on-device.md). Syntax-checked only **[offline]**; the commands inside
+are best effort and have not run on a real device yet.
+
 ## Tools that moved to the kernel repository
 
 `make-dtbo.py` (packs `dtbo.img`), `extract-ikconfig` and `config-diff.sh` (stock vs port kernel

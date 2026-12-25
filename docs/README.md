@@ -22,8 +22,8 @@ Every non-trivial claim carries one of these tags. Please keep them when you edi
 | Kernel builds in CI | done in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main), `--dtbs-only` verified **[offline]**, full CI build not run yet |
 | `boot.img` from a downloaded kernel release layout | works **[offline]**; the complete CI run (with a real release and the recovery ramdisk) has not run yet |
 | Bootloader accepts our `boot.img` (kernel + DTB + Halium ramdisk) | **works with our own `dtbo.img`** **[device]** |
-| Halium initrd runs, USB debug shell (telnet) reachable | **not verified yet** |
-| `ubuntu.img` rootfs boots to Lomiri | not tried |
+| Halium initrd and userland start | **[device]**: systemd, the Android container and the vendor HALs run; with the vendor SELinux policy loaded into the kernel the composer registers and Lomiri's setup wizard starts (a manual step for the console provider is still needed until the VT kernel option is tested); Wi-Fi, SIM, touch, vibration and rotation work |
+| `ubuntu.img` rootfs boots to Lomiri | no UI yet; next step, see [open-issues.md](open-issues.md) |
 | Wi-Fi, modem, audio, camera, GPU | not tried |
 
 ## Two repositories
@@ -48,11 +48,14 @@ the canonical copy is named at the top of the page.
 | [build-pipeline.md](build-pipeline.md) | `deviceinfo` explained, the CI jobs, every build error we hit and its fix |
 | [halium-initrd.md](halium-initrd.md) | What the Halium initrd does, the USB debug shell, `systempart`, how to debug a failed boot |
 | [udev-rules.md](udev-rules.md) | `70-ginkgo.rules`: origin, location, caveats |
+| [willow-port.md](willow-port.md) | What the Halium 9 community port of the same SoC contains and what we took from it |
 | [tools.md](tools.md) | Every script in `tools/`, with usage and sample output |
 | [testing-on-device.md](testing-on-device.md) | Safe flashing procedure, backups, how to read the results |
 | [porting-guide.md](porting-guide.md) | A generic checklist to bring up another Qualcomm device, distilled from this port |
 | [open-issues.md](open-issues.md) | What is untested, unknown or still to do |
 | [history-of-mistakes.md](history-of-mistakes.md) | Wrong turns and corrections, so you do not repeat them |
+| [first-userland-boot.md](first-userland-boot.md) | What the first userland boot logs showed: the reset at 14.7 s and its cause |
+| [mirror-gitlab.md](mirror-gitlab.md) | The read-only GitLab mirror: workflow, token, protected branches |
 
 ## Conventions
 
