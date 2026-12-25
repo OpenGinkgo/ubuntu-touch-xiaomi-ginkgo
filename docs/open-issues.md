@@ -7,7 +7,7 @@ What is not done, not tested, or not understood. Contributions welcome.
 | Item | Status |
 | --- | --- |
 | Reset loop at about 14.7 s | **fixed [device]** by the kernel MTP/PTP patch: the phone stays up. See [first-userland-boot.md](first-userland-boot.md) |
-| No UI: Mir fails to create the graphics platform | **[device]** the composer registers once the vendor policy is loaded into the kernel by hand; `ginkgo-selinux-policy.service` automates that and is **untested**; see [first-userland-boot.md](first-userland-boot.md) |
+| No UI at boot: Mir cannot find a VT | **[device]** with the policy loaded and `--console-provider=none` the wizard starts; the kernel gets `CONFIG_VT=y` so `lsc-wrapper` works unchanged (untested); see [first-userland-boot.md](first-userland-boot.md) |
 | Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
 | Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
 | Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |
@@ -72,3 +72,10 @@ What is not done, not tested, or not understood. Contributions welcome.
   kernel.
 - The generic build scripts could use a unit test for `fetch-kernel.sh` (today it was exercised by hand with a local release directory).
 - The first full CI run with a real kernel release (`kernel-check` through `devel-flashable`) is still to be seen; see the status table in [build-pipeline.md](build-pipeline.md).
+
+## After the first Lomiri boot
+
+Click apps (AppArmor), camera, audio, Bluetooth and suspend: see the table in
+[first-userland-boot.md](first-userland-boot.md). AppArmor and SELinux cannot both be active in this
+4.14 kernel; whichever is chosen, the other side needs a workaround (see the kernel repo's
+`docs/kernel-config.md`).

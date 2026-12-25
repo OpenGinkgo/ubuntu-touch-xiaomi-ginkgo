@@ -36,8 +36,14 @@ wait_for() {
     done
 }
 
+# Keeps the last output in $last_lshal so a timeout can be explained in the journal.
+last_lshal=
 composer_registered() {
-    lxc-attach -n android -- lshal 2>/dev/null | grep -q 'graphics.composer@2.4::IComposer/default'
+    last_lshal=$(timeout 20 lxc-attach -n android -- lshal < /dev/null 2>&1)
+    case $last_lshal in
+        *'graphics.composer@2.4::IComposer/default'*) return 0 ;;
+    esac
+    return 1
 }
 
 if [ ! -d "$SELINUXFS" ]; then
@@ -56,7 +62,7 @@ if [ "$(cat "$SELINUXFS/enforce" 2>/dev/null)" != "0" ]; then
 fi
 
 wait_for "$WAIT_SECONDS" "the vendor policy ($POLICY)" test -r "$POLICY" || exit 1
-wait_for "$WAIT_SECONDS" "vndservicemanager" pgrep -f /vendor/bin/vndservicemanager || exit 1
+wait_for "$WAIT_SECONDS" "vndservicemanager" pgrep -f /vendor/bin/vndservicemanager > /dev/null || exit 1
 
 if ! dd if="$POLICY" of="$SELINUXFS/load" bs=64M 2>/dev/null; then
     say "the kernel rejected the policy (policy version supported: $(cat "$SELINUXFS/policyvers" 2>/dev/null))"
@@ -64,8 +70,13 @@ if ! dd if="$POLICY" of="$SELINUXFS/load" bs=64M 2>/dev/null; then
 fi
 say "loaded $POLICY"
 
-# Hold back the units ordered after this one (lightdm) until the composer is usable.
-if ! wait_for "$COMPOSER_WAIT_SECONDS" "the graphics composer HAL" composer_registered; then
-    exit 1
+# Hold back the units ordered after this one (lightdm) until the composer is usable. The policy is
+# loaded at this point, so a timeout is only reported (with what lshal printed), not treated as a
+# failure that would also fail the unit.
+if wait_for "$COMPOSER_WAIT_SECONDS" "the graphics composer HAL" composer_registered; then
+    say "graphics composer HAL is registered"
+else
+    say "last lshal output (first lines):"
+    printf '%s\n' "$last_lshal" | head -n 8
 fi
-say "graphics composer HAL is registered"
+exit 0

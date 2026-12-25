@@ -187,12 +187,40 @@ protocol, which matches the `Parcel ... SYST` errors in `servicemanager` and pro
   time: `70-ginkgo.rules`, `ipa-fws.service`, the `repowerd` drop-in and the ofono RIL file. If the
   boot regresses, those are the suspects besides the new unit.
 
+## Lomiri starts **[device]**
+
+With the policy loaded (see above) the composer registers. `lightdm` still failed with
+`Failed to find the current VT`: the kernel has no `CONFIG_VT`, so `/dev/tty0` does not exist and
+`lsc-wrapper` (`--console-provider=vt`) cannot start Mir. Starting the compositor by hand with
+`--console-provider=none`, then bind-mounting a copy of `lsc-wrapper` with that flag and
+restarting `lightdm`, showed the splash and the **setup wizard**.
+
+Seen working in that session: display 1080x2340 (Adreno 610, OpenGL ES 3.2, `ubports:android2`),
+touch, Wi-Fi, SIM detected, vibration, auto-rotation, backlight and wake by fingerprint sensor, the
+notification LED, adb. Mir's log also has `libminisf.so` and `eglSubDriverAndroid.so` not found
+(harmless so far).
+
+Open points from that session, each to be handled on its own:
+
+| Area | What was seen | Status |
+| --- | --- | --- |
+| Click apps | `aa-exec: ERROR: AppArmor interface not available` | needs AppArmor in the kernel, see the kernel repo's `docs/kernel-config.md` |
+| Camera | `qtubuntu-camera` crashes with SIGSEGV after `Size QSize(-1, -1) is not supported` (the HAL opens Camera 0) | not investigated |
+| Audio | `droid_card.primary` loads its ports but PulseAudio fails with `Couldn't find compatible configuration for mix port "primary output"` | not investigated |
+| Bluetooth | `bluebinder` restarts forever (`init: sys_prop: invalid command 2`) | probably the gbinder API level (`/etc/gbinder.conf` has no `ApiLevel`) **[hypothesis]** |
+| Suspend | no `PM: suspend entry` after two minutes with the screen off; several active wakeup sources | not investigated |
+
+The boot still needs a manual step until the kernel has VT. `ginkgo-selinux-policy.service` loaded
+the policy at boot but ended with `gave up waiting for the graphics composer HAL` although the
+composer was registered; the script now keeps the output of `lshal` and does not fail the unit,
+so the journal will say what it saw.
+
 ## Next steps
 
-1. Flash the image with the automation (no `selinux=0`), check `journalctl -u ginkgo-selinux-policy`
-   and whether Lomiri comes up.
-2. If Mir still fails, run it by hand with debug output; if `lightdm` starts, check the
-   `bluebinder` loop and the gbinder API level.
+1. Flash the kernel with `CONFIG_VT=y` and boot without touching `lsc-wrapper`: Lomiri should start
+   on its own.
+2. Then, one at a time: the unit's `lshal` check, the gbinder API level and `bluebinder`, AppArmor
+   (`security=apparmor`), audio, camera, suspend.
 3. Find out why `init second_stage` crashes when the policy is loaded before the container starts
    (`lxc-start -n android -F -l DEBUG -o /tmp/lxc.log`); the clean fix would let Android's own
    init load the policy.
