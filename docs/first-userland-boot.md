@@ -68,8 +68,8 @@ Same image, no `mask`, kernel with the MTP/PTP patch (`extra_cmdline` with the s
   `vendor.qti.hardware.display.allocator`, `gpu`, `vendor.light-qti`, `vendor.power`, sensors).
 - **SSH exists, on port 8022.** `usb-moded-ssh.service` runs
   `sshd -D -o PasswordAuthentication=yes -o PermitEmptyPasswords=yes -o PermitRootLogin=no -o ListenAddress=10.15.19.82:8022`.
-  Port 22 is not used, which is why every earlier attempt on 22 was refused. Whether `phablet`
-  accepts an empty password is untested.
+  Port 22 is not used, which is why every earlier attempt on 22 was refused. `phablet` logs in
+  with an empty password **[device]**.
 - **No UI.** `lightdm` starts `unity-system-compositor` (Mir) five times in a row, each time
   `Exception while creating graphics platform` (`graphics-android2.so`), and gives up at 19.7 s
   (`Start request repeated too quickly`). Mir's log does not say why.
@@ -84,9 +84,51 @@ Same image, no `mask`, kernel with the MTP/PTP patch (`extra_cmdline` with the s
   between tests, or recreate an ext4 filesystem on it from the recovery.
 - The clock warnings at 20.6 s come from the camera driver probe (CSID/CPP) and look harmless.
 
+## Why the composer fails: vndservicemanager denies everything
+
+The container's `logcat` (taken over `ssh -p 8022`) shows:
+
+- `vendor.hwcomposer-2-4` waits for `display.qservice` on `/dev/vndbinder`, gives up and exits
+  (`SDM: HWCSession::Init: Failed to acquire display.qservice`). As far as I remember the SDM
+  source, the composer registers that service itself and then looks it up **[hypothesis]**.
+- `vendor.per_mgr` fails the same way: `PerMgrSrv: Adding Peripheral Manager service fail`, so
+  `per_proxy` logs `Service vendor.qcom.PeripheralManager didn't start`. Two unrelated vendor
+  daemons cannot register on `vndbinder` **[device]**.
+- `vndservicemanager` (pid 35) logs `SELinux: Unknown class service_manager`, 130 times in the last
+  seconds of the log, in step with the composer's lookups **[device]**. `libselinux` asks the
+  kernel for the `service_manager` class and there is none: no policy is ever loaded in the
+  container (`init second stage started!` is followed by no policy load; the kernel runs
+  `Starting in permissive mode` with nothing loaded) **[device]**.
+- No `avc: denied` line exists, because the failure happens before an AV decision.
+
+Reading: the service manager's access check fails for every `add`/`find`, so nothing vendor can
+register on `vndbinder`. This connection (error -> refused registration) is **[hypothesis]**; it
+fits all the lines above but has not been shown by a change on the device.
+
+Smaller finding: `servicemanager` (pid 33, `/dev/binder`) logs `Parcel: Expecting header
+0x53595354 but found 0x6e0061. Mixing copies of libbinder?` about once per second. A client on
+the Ubuntu side seems to use the wrong binder protocol level for Android 11 (probably a gbinder
+API-level setting) **[hypothesis]**. Not related to the display.
+
+### Test: turn SELinux off with the kernel command line
+
+The kernel had no `selinux=` parameter. It now has (`CONFIG_SECURITY_SELINUX_BOOTPARAM=y`, default
+still on). With `selinux=0` the kernel registers no SELinux hooks and no `selinuxfs`, so
+`libselinux` reports "disabled" and the service managers allow all requests **[source]**.
+
+1. Kernel repo: build the new kernel (CI `Halium kernel`), then in the UT repo run the build
+   workflow with `extra_cmdline`:
+   ```
+   selinux=0 systemd.journald.forward_to_kmsg=1 systemd.log_target=kmsg systemd.log_level=info printk.devkmsg=on
+   ```
+2. Flash `dtbo.img` and `boot.img`, boot, `ssh -p 8022 phablet@10.15.19.82`.
+3. Check: `dmesg | grep -i selinux` (expect "Disabled at boot"), then
+   `sudo lxc-attach -n android -- logcat -d | grep -E "qservice|composer|PerMgrSrv"`.
+   Success looks like `hwcomposer-2-4` staying up and Lomiri appearing. If the screen stays dark,
+   send `logcat` and `journalctl -u lightdm` again.
+
 ## Next steps
 
-1. Get a shell: `ssh -p 8022 phablet@10.15.19.82` (try an empty password), then run
-   `tools/collect-device-logs.sh` and read the container's `logcat`.
-2. Find why the composer fails and what Mir needs (`lsc-wrapper`, `hwcomposer`, `/dev/graphics`).
+1. Test `selinux=0` as described above.
+2. If it works: decide between a permanent `selinux=0` in `deviceinfo` and loading a real policy.
 3. Fix the overlay markers (one change at a time).
