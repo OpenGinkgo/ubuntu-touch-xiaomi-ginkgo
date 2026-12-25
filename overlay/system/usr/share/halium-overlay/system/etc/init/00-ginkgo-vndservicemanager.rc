@@ -1,0 +1,10 @@
+# EXPERIMENT (step 1): same definition as the vendor's /vendor/etc/init/vndservicemanager.rc.
+# /system/etc/init is parsed before /vendor/etc/init, so if "first definition wins" holds, init
+# logs "ignored duplicate definition of service 'vndservicemanager'" for the vendor file.
+# Behaviour is unchanged on purpose. Step 2 replaces the binary with our own.
+service vndservicemanager /vendor/bin/vndservicemanager /dev/vndbinder
+    class core
+    user system
+    group system readproc
+    writepid /dev/cpuset/system-background/tasks
+    shutdown critical

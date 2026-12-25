@@ -55,6 +55,7 @@ the canonical copy is named at the top of the page.
 | [open-issues.md](open-issues.md) | What is untested, unknown or still to do |
 | [history-of-mistakes.md](history-of-mistakes.md) | Wrong turns and corrections, so you do not repeat them |
 | [first-userland-boot.md](first-userland-boot.md) | What the first userland boot logs showed: the reset at 14.7 s and its cause |
+| [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) | Why AppArmor breaks the composer and the plan that keeps the vendor untouched |
 | [mirror-gitlab.md](mirror-gitlab.md) | The read-only GitLab mirror: workflow, token, protected branches |
 
 ## Conventions

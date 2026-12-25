@@ -79,3 +79,6 @@ Click apps (AppArmor), camera, audio, Bluetooth and suspend: see the table in
 [first-userland-boot.md](first-userland-boot.md). AppArmor and SELinux cannot both be active in this
 4.14 kernel; whichever is chosen, the other side needs a workaround (see the kernel repo's
 `docs/kernel-config.md`).
+
+The vendor `vndservicemanager` needs SELinux, so `security=apparmor` stops the composer. Plan and
+evidence: [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md).
