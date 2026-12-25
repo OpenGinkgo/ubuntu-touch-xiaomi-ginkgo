@@ -39,7 +39,8 @@ wait_for() {
 # Keeps the last output in $last_lshal so a timeout can be explained in the journal.
 last_lshal=
 composer_registered() {
-    last_lshal=$(timeout 20 lxc-attach -n android -- lshal < /dev/null 2>&1)
+    # Absolute path: lxc-attach runs the command with systemd's PATH, which has no /system/bin.
+    last_lshal=$(timeout 20 lxc-attach -n android -- /system/bin/lshal < /dev/null 2>&1)
     case $last_lshal in
         *'graphics.composer@2.4::IComposer/default'*) return 0 ;;
     esac

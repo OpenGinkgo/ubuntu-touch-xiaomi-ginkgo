@@ -210,10 +210,11 @@ Open points from that session, each to be handled on its own:
 | Bluetooth | `bluebinder` restarts forever (`init: sys_prop: invalid command 2`) | probably the gbinder API level (`/etc/gbinder.conf` has no `ApiLevel`) **[hypothesis]** |
 | Suspend | no `PM: suspend entry` after two minutes with the screen off; several active wakeup sources | not investigated |
 
-The boot still needs a manual step until the kernel has VT. `ginkgo-selinux-policy.service` loaded
-the policy at boot but ended with `gave up waiting for the graphics composer HAL` although the
-composer was registered; the script now keeps the output of `lshal` and does not fail the unit,
-so the journal will say what it saw.
+With `CONFIG_VT=y` Lomiri then started by itself **[device]**, but only after about a minute.
+`systemd-analyze blame` showed `ginkgo-selinux-policy.service` at 1 min 1 s, holding back `lightdm`.
+The journal explained it: `lxc-attach ... Failed to exec "lshal"`. `lxc-attach` runs the command
+with systemd's `PATH`, which has no `/system/bin`, so the composer check always timed out although
+the composer was registered **[device]**. The script now calls `/system/bin/lshal`.
 
 ## Next steps
 
