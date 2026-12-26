@@ -39,26 +39,88 @@ the vendor partition (UBports Installer eligibility). Evidence tags: [device], [
 - `LD_PRELOAD` of a shim: blocked by the isolated vendor namespace, and the only permitted paths
   are the vendor's own.
 
-## Plan
+## Step 1: which definition wins? [device]
 
-1. **Step 1 (this change): which definition wins?** `halium-overlay/system/etc/init/` gets a
-   `00-ginkgo-vndservicemanager.rc` identical to the vendor one. Android init parses
-   `/system/etc/init` before `/vendor/etc/init` and ignores a duplicate service without
-   `override` [source: init's service parser, not re-read here]. Expected `dmesg` line:
-   `ignored duplicate definition of service 'vndservicemanager'` pointing at the vendor file.
-2. **Step 2: our own `vndservicemanager`** in `/system/bin`, built in CI with the NDK: becomes
-   the binder context manager of `/dev/vndbinder`, no SELinux checks. Needs the Android 11
-   `IServiceManager` AIDL surface; not written yet.
-3. `keystore` aborts without SELinux as well (system binary, not isolated): separate step.
-
-## Test of step 1
+`halium-overlay/system/etc/init/00-ginkgo-vndservicemanager.rc` (a copy of the vendor rc) was
+added. Boot log of that image:
 
 ```
-adb shell "dmesg | grep -i 'vndservicemanager'"
-adb shell "ls -la /android/system/etc/init | grep ginkgo"
-adb shell "mount | grep 'android/system/etc/init'"
-adb shell "pgrep -a vndservicemanager"
+init: Parsing file /system/etc/init/00-ginkgo-vndservicemanager.rc...
+init: Parsing file /vendor/etc/init/vndservicemanager.rc...
+init: /vendor/etc/init/vndservicemanager.rc: 1: ignored duplicate definition of service 'vndservicemanager'
 ```
 
-Not yet confirmed that `mount-halium-overlay` accepts a new file in a directory with the
-`.halium-overlay-dir` marker [source: UBports overlay docs] on this image.
+So a service defined in the Android system image replaces the vendor's definition, and the vendor
+partition is not touched. The overlay mount was
+`halium-overlay-init on /android/system/etc/init type overlay (ro,...,lowerdir=/usr/share/halium-overlay//system/etc/init://system/etc/init)`.
+The `.halium-overlay-dir` marker is what lets a new file appear in an existing directory.
+
+## Step 2: our own vndservicemanager
+
+`tools/vndservicemanager/` (Apache-2.0, plain C, **static aarch64**, about 600 KB). The same
+overlay mechanism puts it in `/android/system/bin/vndservicemanager` (`build.sh` builds it and
+adds `halium-overlay/system/bin/` with the marker); the rc now runs `/system/bin/vndservicemanager
+/dev/vndbinder`.
+
+- `binder_loop.c` opens the device, becomes context manager and turns BR_* commands into calls.
+- `svcmgr.c` is the registry: `android.os.IServiceManager` without any SELinux check.
+- `parcel.c` is the small Parcel reader and writer it needs.
+- Static, so the linker namespaces do not apply to it, and nothing links against libselinux.
+
+Implemented: `getService`, `checkService`, `addService`, `listServices`,
+`registerForNotifications` / `unregisterForNotifications` (with the `onRegistration` oneway call),
+death notifications (a service that dies disappears from the list), `isDeclared` (false),
+`getDeclaredInstances` (empty), `updatableViaApex` and `getConnectionInfo` (null), ping and
+interface transactions. As in AOSP's `VENDORSERVICEMANAGER` build there is no VINTF check.
+Not implemented (raise `EX_UNSUPPORTED_OPERATION`): lazy services
+(`registerClientCallback`, `tryUnregisterService`) and `getServiceDebugInfo`.
+
+### What it does **not** do (read this)
+
+- **No access control per service.** The AOSP one asks SELinux whether a caller may add or find a
+  name. This one only refuses `addService` from app UIDs (>= 10000, as AOSP does). With SELinux
+  off nothing else could enforce it anyway; `/dev/vndbinder` is reachable only by processes the
+  Android container and AppArmor let in.
+- The wire format (the header of a request, the status in a reply, the flat binder objects) was
+  written from the AOSP and kernel sources, **not captured from a real client**. The host tests
+  only prove that the reader and the writer agree with each other. The first run on the device
+  is the real test.
+- Transaction codes 5 to 7 (`registerForNotifications`, `unregisterForNotifications`,
+  `isDeclared`) come from the current `IServiceManager.aidl`; the codes are append-only, but the
+  Android 11 file itself was not read.
+
+### Review against the kernel driver
+
+The code was read against the 4.14 `drivers/android/binder.c` by a second reviewer. Command
+encodings, handle lifetime (acquire before freeing the request buffer, death records), replies with
+handle objects and a null binder without an offsets entry were found correct. Two findings were
+fixed: oneway notifications are now sent **after** the reply (a failed oneway makes the driver skip
+the following commands, which would have left the caller blocked), and the death cookie carries a
+generation so a stale `BR_DEAD_BINDER` cannot remove a service that reused the handle number. This
+is reading, not running: nothing here has run against a real binder device yet.
+
+### Tests
+
+```bash
+make -C tools/vndservicemanager test      # host, ASAN + UBSAN: 67 checks and a 200000-round fuzz
+make -C tools/vndservicemanager CROSS=aarch64-linux-gnu-   # the real binary
+```
+
+CI installs `gcc-aarch64-linux-gnu libc6-dev-arm64-cross` and runs the host test first.
+
+### Test on the device
+
+```bash
+adb shell "pgrep -af vndservicemanager"                 # /system/bin/vndservicemanager /dev/vndbinder
+adb shell "dmesg | grep -i vndservicemanager"
+adb shell "logcat -d | grep vndservicemanager"          # "context manager of /dev/vndbinder", "added '...'"
+adb shell "lxc-attach -n android -- /system/bin/lshal | grep -i composer"
+```
+
+Expected: `added 'display.qservice'` (or whatever the composer registers) in logcat, the composer
+in `lshal`, Lomiri starting. Try it first **without** `security=apparmor`, then with it.
+
+## Still open
+
+- `keystore` aborts without SELinux as well (system binary): separate step.
+- `ginkgo-selinux-policy.service` is probably not needed any more. Kept until this is confirmed.

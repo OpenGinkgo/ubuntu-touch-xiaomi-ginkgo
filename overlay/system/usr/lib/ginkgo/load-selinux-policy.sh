@@ -63,7 +63,7 @@ if [ "$(cat "$SELINUXFS/enforce" 2>/dev/null)" != "0" ]; then
 fi
 
 wait_for "$WAIT_SECONDS" "the vendor policy ($POLICY)" test -r "$POLICY" || exit 1
-wait_for "$WAIT_SECONDS" "vndservicemanager" pgrep -f /vendor/bin/vndservicemanager > /dev/null || exit 1
+wait_for "$WAIT_SECONDS" "vndservicemanager" pgrep -f /bin/vndservicemanager > /dev/null || exit 1
 
 if ! dd if="$POLICY" of="$SELINUXFS/load" bs=64M 2>/dev/null; then
     say "the kernel rejected the policy (policy version supported: $(cat "$SELINUXFS/policyvers" 2>/dev/null))"

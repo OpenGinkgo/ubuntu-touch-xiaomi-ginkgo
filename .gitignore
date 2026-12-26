@@ -9,6 +9,10 @@
 *.zst
 *.zopfli
 
+# Built by build.sh / make
+/tools/vndservicemanager/vndservicemanager
+/tools/vndservicemanager/test_svcmgr
+
 # Local bring-up work (stock dumps, bisect output, extracted configs)
 /bisect*/
 /stock_boot/

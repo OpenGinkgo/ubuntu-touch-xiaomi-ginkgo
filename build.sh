@@ -71,6 +71,15 @@ if [ "$ONLY_KERNEL" = "true" ]; then
     exit 0
 fi
 
+# Our own vndservicemanager (static aarch64, see docs/vndservicemanager-without-selinux.md). It goes
+# into the Halium overlay, which is bind-mounted over /android/system/bin at boot.
+# Needs: apt install gcc-aarch64-linux-gnu libc6-dev-arm64-cross (set VNDSM_CROSS for another prefix).
+VNDSM_DIR="${HERE}/tools/vndservicemanager"
+make -C "$VNDSM_DIR" clean vndservicemanager CROSS="${VNDSM_CROSS:-aarch64-linux-gnu-}"
+VNDSM_OVERLAY="${TMP}/system/usr/share/halium-overlay/system/bin"
+install -Dm755 "$VNDSM_DIR/vndservicemanager" "$VNDSM_OVERLAY/vndservicemanager"
+touch "$VNDSM_OVERLAY/.halium-overlay-dir"
+
 if [ -z "$deviceinfo_use_overlaystore" ]; then
     # create device tarball for https://wiki.debian.org/UsrMerge rootfs
     "$SCRIPT/build-tarball-mainline.sh" "${deviceinfo_codename}" "${OUT}" "${TMP}" "usrmerge"

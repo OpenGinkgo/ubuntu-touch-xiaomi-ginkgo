@@ -48,9 +48,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ca-certificates cpio curl fakeroot git kmod libtinfo5 lz4 \
+            ca-certificates cpio curl fakeroot gcc git kmod libtinfo5 lz4 \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
             python2 python3 sudo unzip wget xz-utils
           sudo ln -sf python2 /usr/bin/python
+
+      - name: Test the vndservicemanager registry (host, ASAN and UBSAN)
+        run: make -C tools/vndservicemanager test
 
       - name: Build
         run: ./build.sh -o out

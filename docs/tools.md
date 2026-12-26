@@ -108,3 +108,14 @@ repositories: here they verify the downloaded pair and support the boot image ex
   merge simulator here; `dtbo-check.py` checks the label requirement only.
 - `dtc` output formatting changes between versions. Tools that parse its text are fragile; that
   is why `dtb-subtree-swap.py` works on the binary.
+
+## `vndservicemanager/`
+
+Our own `vndservicemanager` for `/dev/vndbinder`, static aarch64 C, built by `build.sh` and
+installed through the Halium overlay. Why, what it implements and how to test it:
+[vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md).
+
+```bash
+make -C tools/vndservicemanager test
+make -C tools/vndservicemanager CROSS=aarch64-linux-gnu-
+```
