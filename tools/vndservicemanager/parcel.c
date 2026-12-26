@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "parcel.h"
 
-#include <linux/android/binder.h>
+#include "binder_uapi.h"
 #include <stdlib.h>
 #include <string.h>
 

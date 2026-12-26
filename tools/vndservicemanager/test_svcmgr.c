@@ -5,7 +5,7 @@
  * memory safety, not the compatibility with the real libbinder: that needs the device.
  */
 #include <errno.h>
-#include <linux/android/binder.h>
+#include "binder_uapi.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

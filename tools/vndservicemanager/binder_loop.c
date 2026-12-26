@@ -7,7 +7,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/android/binder.h>
+#include "binder_uapi.h"
 #include <stdint.h>
 #include <string.h>
 #include <sys/ioctl.h>
