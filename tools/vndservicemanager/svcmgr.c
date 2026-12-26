@@ -447,6 +447,17 @@ void vndsm_transact(struct vndsm *sm, const struct vndsm_txn *t, struct vndsm_re
 		wp_free(&res->reply);
 		reply_exception(res, EX_ILLEGAL_STATE, "out of memory");
 	}
+	if (res->kind == VNDSM_STATUS) {
+		vndsm_log(VNDSM_LOG_WARN, "code %u from uid %u pid %d: answered with status %d", t->code, t->uid,
+			  t->pid, res->status);
+	} else if (res->reply.size >= 4) {
+		int32_t ex;
+
+		memcpy(&ex, res->reply.data, sizeof(ex));
+		if (ex != 0)
+			vndsm_log(VNDSM_LOG_WARN, "code %u from uid %u pid %d: exception %d", t->code, t->uid,
+				  t->pid, ex);
+	}
 }
 
 void vndsm_on_death(struct vndsm *sm, uint64_t cookie)

@@ -9,6 +9,8 @@
 #include <fcntl.h>
 #include "binder_uapi.h"
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -19,6 +21,21 @@
 
 #define MAP_SIZE ((size_t)1024 * 1024 - 2 * 4096)
 #define READ_BUF_WORDS (8 * 1024)
+
+static int trace; /* VNDSM_TRACE set: log every request and reply with a hex dump */
+
+static void hex(char *out, size_t outsz, const void *data, size_t len)
+{
+	const uint8_t *p = data;
+	size_t n = len > 96 ? 96 : len, o = 0;
+
+	for (size_t i = 0; i < n && o + 3 < outsz; i++)
+		o += (size_t)snprintf(out + o, outsz - o, "%02x%s", p[i], (i % 4 == 3) ? " " : "");
+	if (len > n && o + 4 < outsz)
+		snprintf(out + o, outsz - o, "...");
+	else if (o < outsz)
+		out[o] = '\0';
+}
 
 struct driver {
 	int fd;
@@ -170,7 +187,25 @@ static void handle_transaction(struct driver *d, const struct binder_transaction
 		answer(d, tr, &bad);
 		return;
 	}
+	if (trace) {
+		char h[400];
+
+		hex(h, sizeof(h), t.data, t.data_size);
+		vndsm_log(VNDSM_LOG_DEBUG, "txn code=%u uid=%u pid=%d flags=0x%x size=%zu offs=%zu data=%s", t.code,
+			  t.uid, t.pid, tr->flags, t.data_size, t.noffsets, h);
+	}
 	vndsm_transact(&d->sm, &t, &res);
+	if (trace) {
+		char h[400];
+
+		if (res.kind == VNDSM_STATUS) {
+			vndsm_log(VNDSM_LOG_DEBUG, "  -> status %d", res.status);
+		} else {
+			hex(h, sizeof(h), res.reply.data, res.reply.size);
+			vndsm_log(VNDSM_LOG_DEBUG, "  -> reply size=%zu offs=%zu(@%llu) data=%s", res.reply.size,
+				  res.reply.noffs, res.reply.noffs ? (unsigned long long)res.reply.offs[0] : 0ULL, h);
+		}
+	}
 	answer(d, tr, &res);
 	vndsm_flush(&d->sm); /* only now: a failed oneway would block the commands written after it */
 	wp_free(&res.reply);
@@ -249,6 +284,7 @@ int vndsm_run(const char *device)
 	uint32_t max_threads = 0;
 	uint32_t enter = BC_ENTER_LOOPER;
 
+	trace = getenv("VNDSM_TRACE") != NULL;
 	d.fd = open(device, O_RDWR | O_CLOEXEC);
 	if (d.fd < 0) {
 		vndsm_log(VNDSM_LOG_ERROR, "cannot open %s: %s", device, strerror(errno));

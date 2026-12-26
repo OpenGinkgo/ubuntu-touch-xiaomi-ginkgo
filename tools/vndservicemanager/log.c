@@ -29,7 +29,7 @@ static void send_to_logd(int prio, const char *msg)
 {
 	struct log_header h;
 	struct timespec ts;
-	char buf[1024];
+	char buf[1280];
 	size_t n = 0, tag_len = sizeof(TAG), msg_len = strlen(msg);
 
 	if (logd_fd == -2) {
@@ -65,7 +65,7 @@ static void send_to_logd(int prio, const char *msg)
 
 void vndsm_log(int prio, const char *fmt, ...)
 {
-	char msg[512];
+	char msg[1000];
 	va_list ap;
 
 	va_start(ap, fmt);

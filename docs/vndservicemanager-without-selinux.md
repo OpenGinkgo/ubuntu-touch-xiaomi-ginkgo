@@ -120,6 +120,32 @@ adb shell "lxc-attach -n android -- /system/bin/lshal | grep -i composer"
 Expected: `added 'display.qservice'` (or whatever the composer registers) in logcat, the composer
 in `lshal`, Lomiri starting. Try it first **without** `security=apparmor`, then with it.
 
+## First run on the device [device]
+
+The binary starts, becomes context manager, accepts `addService` (`added 'display.qservice'`) and
+sees the death of the composer. But the composer then calls `getService("display.qservice")`
+right after adding it and gets nothing for 5 s (`Waiting for service ... Returning NULL`), so it
+gives up (`failed to open hwcomposer device`) and init restarts it every 5 s. A second client,
+`vendor.qcom.PeripheralManager`, never shows up as added. Cause not known yet; tracing was added
+to find it.
+
+## Debugging without flashing
+
+`VNDSM_TRACE=1` logs every request and reply with a hex dump, `VNDSM_LOG_STDERR=1` also prints to
+the terminal. Rejected requests are always logged. To run a freshly built binary by hand:
+
+```bash
+make -C tools/vndservicemanager CROSS=aarch64-linux-gnu-
+adb push tools/vndservicemanager/vndservicemanager /tmp/vndsm      # or scp -P 8022
+# on the phone (ssh -p 8022 phablet@...):
+sudo lxc-attach -n android -- /system/bin/stop vndservicemanager
+sudo env VNDSM_TRACE=1 VNDSM_LOG_STDERR=1 /tmp/vndsm /dev/vndbinder
+```
+
+The device node is the same driver instance inside and outside the container, so the context
+manager can be any process. Android's init restarts the stock one after a few seconds if `stop`
+did not take; then kill it and start yours quickly.
+
 ## Still open
 
 - `keystore` aborts without SELinux as well (system binary): separate step.
