@@ -125,9 +125,8 @@ in `lshal`, Lomiri starting. Try it first **without** `security=apparmor`, then 
 The binary starts, becomes context manager, accepts `addService` (`added 'display.qservice'`) and
 sees the death of the composer. But the composer then calls `getService("display.qservice")`
 right after adding it and gets nothing for 5 s (`Waiting for service ... Returning NULL`), so it
-gives up (`failed to open hwcomposer device`) and init restarts it every 5 s. A second client,
-`vendor.qcom.PeripheralManager`, never shows up as added. Cause not known yet; tracing was added
-to find it.
+gives up (`failed to open hwcomposer device`) and init restarts it every 5 s. Cause: the missing
+stability int32, see the next section.
 
 ### Cause found with the trace [device]
 
@@ -140,6 +139,18 @@ could not read the binder and returned null. Also the strict-mode word of the he
 stored with the service and echoed in `getService`, `checkService` and the notifications. The
 header bytes and the 148 and 32 byte sizes are now checked in `test_svcmgr.c` against the bytes
 captured on the device.
+
+### After the fix, run by hand [device]
+
+The fixed binary was started by hand (`setpriv --reuid=1000`, stock service stopped). The trace shows
+`added 'display.qservice' (handle 1, stability 3)`, then `checkService` answered with 32 bytes
+(`offs=1(@4)`, ending in `03000000`), and `lshal` lists `android.hardware.graphics.composer@2.1`
+to `@2.4` `IComposer/default`. Not shown yet: that the composer stays up (same pid for a minute)
+and that Lomiri starts on an image that carries this binary.
+
+Still open: `vendor.qcom.PeripheralManager` is asked for (about every 100 ms, answered with a null
+binder) but nobody registers it. Which process should register it, and whether it needs SELinux
+too, is not known. Look at `ps -A | grep -i pm-` and `logcat -d | grep -i -E 'pm-service|PeripheralManager'`.
 
 ## Debugging without flashing
 
