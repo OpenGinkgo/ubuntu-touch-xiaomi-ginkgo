@@ -52,6 +52,7 @@ struct vndsm_service {
 	uint32_t handle;
 	int32_t dump_priority;
 	int32_t allow_isolated;
+	int32_t stability; /* handed back to clients as the registering process declared it */
 	int32_t debug_pid;
 };
 

@@ -157,7 +157,8 @@ static struct vndsm_service *svc_find(struct vndsm *sm, const char *name)
 	return NULL;
 }
 
-static void notify(struct vndsm *sm, const struct vndsm_callback *cb, const char *name, uint32_t handle)
+static void notify(struct vndsm *sm, const struct vndsm_callback *cb, const char *name, uint32_t handle,
+		   int32_t stability)
 {
 	struct vndsm_pending *a = grow(sm->pend, sm->npend, &sm->cpend, sizeof(*sm->pend));
 	struct wparcel p;
@@ -168,7 +169,7 @@ static void notify(struct vndsm *sm, const struct vndsm_callback *cb, const char
 	wp_init(&p);
 	wp_interface_token(&p, cb->header, IFACE_SERVICE_CALLBACK);
 	wp_string16(&p, name);
-	wp_handle(&p, handle);
+	wp_handle(&p, handle, stability);
 	if (p.failed) {
 		wp_free(&p);
 		return;
@@ -199,22 +200,19 @@ static void do_get(struct vndsm *sm, struct rparcel *in, struct vndsm_result *re
 	s = valid_name(name) ? svc_find(sm, name) : NULL;
 	reply_ok(res);
 	if (s)
-		wp_handle(&res->reply, s->handle);
+		wp_handle(&res->reply, s->handle, s->stability);
 	else
 		wp_null_binder(&res->reply);
 }
 
-static void do_add(struct vndsm *sm, const struct vndsm_txn *t, struct rparcel *in, uint32_t header,
-		   struct vndsm_result *res)
+static void do_add(struct vndsm *sm, const struct vndsm_txn *t, struct rparcel *in, struct vndsm_result *res)
 {
 	char name[VNDSM_NAME_MAX + 1];
 	uint32_t handle = 0;
-	int32_t allow_isolated, dump_priority;
+	int32_t stability = 0, allow_isolated, dump_priority;
 	int rc;
 
-	(void)header;
-	if (rp_string(in, name, sizeof(name)) < 0 || (rc = rp_handle(in, &handle)) < 0 ||
-	    !rp_i32(in, &allow_isolated) || !rp_i32(in, &dump_priority)) {
+	if (rp_string(in, name, sizeof(name)) < 0 || (rc = rp_handle(in, &handle, &stability)) < 0) {
 		reply_status(res, STATUS_BAD_VALUE);
 		return;
 	}
@@ -224,6 +222,10 @@ static void do_add(struct vndsm *sm, const struct vndsm_txn *t, struct rparcel *
 	}
 	if (rc == 1) {
 		reply_exception(res, EX_ILLEGAL_ARGUMENT, "null binder");
+		return;
+	}
+	if (!rp_i32(in, &allow_isolated) || !rp_i32(in, &dump_priority)) {
+		reply_status(res, STATUS_BAD_VALUE);
 		return;
 	}
 	if (!valid_name(name)) {
@@ -255,14 +257,16 @@ static void do_add(struct vndsm *sm, const struct vndsm_txn *t, struct rparcel *
 		snprintf(s->name, sizeof(s->name), "%s", name);
 	}
 	s->handle = handle;
+	s->stability = stability;
 	s->allow_isolated = allow_isolated;
 	s->dump_priority = dump_priority;
 	s->debug_pid = t->pid;
-	vndsm_log(VNDSM_LOG_INFO, "added '%s' (handle %u) for uid %u pid %d", name, handle, t->uid, t->pid);
+	vndsm_log(VNDSM_LOG_INFO, "added '%s' (handle %u, stability %d) for uid %u pid %d", name, handle, stability,
+		  t->uid, t->pid);
 
 	for (size_t i = 0; i < sm->ncb; i++)
 		if (strcmp(sm->cb[i].name, name) == 0)
-			notify(sm, &sm->cb[i], name, handle);
+			notify(sm, &sm->cb[i], name, handle, stability);
 	reply_ok(res);
 }
 
@@ -288,9 +292,10 @@ static void do_register(struct vndsm *sm, struct rparcel *in, uint32_t header, s
 {
 	char name[VNDSM_NAME_MAX + 1];
 	uint32_t handle = 0;
+	int32_t stability;
 	int rc;
 
-	if (rp_string(in, name, sizeof(name)) < 0 || (rc = rp_handle(in, &handle)) < 0) {
+	if (rp_string(in, name, sizeof(name)) < 0 || (rc = rp_handle(in, &handle, &stability)) < 0) {
 		reply_status(res, STATUS_BAD_VALUE);
 		return;
 	}
@@ -325,7 +330,7 @@ static void do_register(struct vndsm *sm, struct rparcel *in, uint32_t header, s
 	struct vndsm_service *s = svc_find(sm, name);
 
 	if (s)
-		notify(sm, c, name, s->handle);
+		notify(sm, c, name, s->handle, s->stability);
 	reply_ok(res);
 }
 
@@ -333,9 +338,10 @@ static void do_unregister(struct vndsm *sm, struct rparcel *in, struct vndsm_res
 {
 	char name[VNDSM_NAME_MAX + 1];
 	uint32_t handle = 0;
+	int32_t stability;
 	int rc;
 
-	if (rp_string(in, name, sizeof(name)) < 0 || (rc = rp_handle(in, &handle)) < 0) {
+	if (rp_string(in, name, sizeof(name)) < 0 || (rc = rp_handle(in, &handle, &stability)) < 0) {
 		reply_status(res, STATUS_BAD_VALUE);
 		return;
 	}
@@ -412,7 +418,7 @@ void vndsm_transact(struct vndsm *sm, const struct vndsm_txn *t, struct vndsm_re
 		do_get(sm, &in, res);
 		break;
 	case ADD_SERVICE:
-		do_add(sm, t, &in, header, res);
+		do_add(sm, t, &in, res);
 		break;
 	case LIST_SERVICES:
 		do_list(sm, &in, res);

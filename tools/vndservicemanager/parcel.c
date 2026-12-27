@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define STRICT_MODE_PENALTY_GATHER (0x40 << 16)
+#define STRICT_MODE_PENALTY_GATHER ((int32_t)0x80000000) /* seen on the device: bytes 00 00 00 80 */
 #define UNSET_WORK_SOURCE (-1)
 
 /* ---- writer ---- */
@@ -78,7 +78,7 @@ void wp_string16(struct wparcel *p, const char *utf8)
 	wp_raw(p, zeros, (4 - ((n + 1) * 2) % 4) % 4);
 }
 
-void wp_handle(struct wparcel *p, uint32_t handle)
+void wp_handle(struct wparcel *p, uint32_t handle, int32_t stability)
 {
 	struct flat_binder_object o;
 
@@ -88,6 +88,7 @@ void wp_handle(struct wparcel *p, uint32_t handle)
 	o.handle = handle;
 	wp_offset(p, p->size);
 	wp_raw(p, &o, sizeof(o));
+	wp_i32(p, stability);
 }
 
 void wp_null_binder(struct wparcel *p)
@@ -99,6 +100,7 @@ void wp_null_binder(struct wparcel *p)
 	o.hdr.type = BINDER_TYPE_BINDER;
 	o.flags = 0x7f | FLAT_BINDER_FLAG_ACCEPTS_FDS;
 	wp_raw(p, &o, sizeof(o));
+	wp_i32(p, 0); /* stability of "no binder": undeclared */
 }
 
 void wp_interface_token(struct wparcel *p, uint32_t header, const char *descriptor)
@@ -158,7 +160,7 @@ int rp_string(struct rparcel *p, char *out, size_t outsz)
 	return 0;
 }
 
-int rp_handle(struct rparcel *p, uint32_t *handle)
+int rp_handle(struct rparcel *p, uint32_t *handle, int32_t *stability)
 {
 	struct flat_binder_object o;
 	bool registered = false;
@@ -177,11 +179,15 @@ int rp_handle(struct rparcel *p, uint32_t *handle)
 		if (o.hdr.type != BINDER_TYPE_HANDLE)
 			return -1;
 		*handle = o.handle;
-		return 0;
+		return rp_i32(p, stability) ? 0 : -1;
 	}
 	/* Not translated by the kernel: only a null binder is acceptable. */
-	if (o.hdr.type == BINDER_TYPE_BINDER && o.binder == 0)
+	if (o.hdr.type == BINDER_TYPE_BINDER && o.binder == 0) {
+		int32_t ignored;
+
+		(void)rp_i32(p, &ignored); /* the stability that follows it, if the client wrote one */
 		return 1;
+	}
 	return -1;
 }
 

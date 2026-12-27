@@ -129,6 +129,18 @@ gives up (`failed to open hwcomposer device`) and init restarts it every 5 s. A 
 `vendor.qcom.PeripheralManager`, never shows up as added. Cause not known yet; tracing was added
 to find it.
 
+### Cause found with the trace [device]
+
+Every binder in a Parcel is followed by an **int32 stability level** (Android 10 and later;
+vendor = 3). The trace shows it: an `addService("display.qservice")` request is 148 bytes
+(112 header and name, 24 flat object, then stability, allowIsolated, dumpPriority), and our
+reply to `checkService` was 28 bytes (status and flat object only), one int short, so libbinder
+could not read the binder and returned null. Also the strict-mode word of the header is
+`0x80000000`, not what the first version wrote. Fixed: the stability is parsed from `addService`,
+stored with the service and echoed in `getService`, `checkService` and the notifications. The
+header bytes and the 148 and 32 byte sizes are now checked in `test_svcmgr.c` against the bytes
+captured on the device.
+
 ## Debugging without flashing
 
 `VNDSM_TRACE=1` logs every request and reply with a hex dump, `VNDSM_LOG_STDERR=1` also prints to

@@ -102,7 +102,7 @@ static int32_t add(const char *name, uint32_t handle, uint32_t uid, int32_t prio
 
 	begin(&p, VNDR);
 	wp_string16(&p, name);
-	wp_handle(&p, handle);
+	wp_handle(&p, handle, 3);
 	wp_i32(&p, 0);
 	wp_i32(&p, prio);
 	call(3, uid, &p, &r);
@@ -125,6 +125,7 @@ static long get(uint32_t code, const char *name)
 	struct rparcel in;
 	int32_t ex;
 	uint32_t h = 0;
+	int32_t st = 0;
 	long out = -2;
 
 	begin(&p, VNDR);
@@ -133,9 +134,9 @@ static long get(uint32_t code, const char *name)
 	if (r.kind == VNDSM_REPLY) {
 		rp_init(&in, r.reply.data, r.reply.size, r.reply.offs, r.reply.noffs);
 		if (rp_i32(&in, &ex) && ex == 0) {
-			int rc = rp_handle(&in, &h);
+			int rc = rp_handle(&in, &h, &st);
 
-			out = rc == 0 ? (long)h : rc == 1 ? -1 : -2;
+			out = rc == 0 && st == 3 ? (long)h : rc == 1 ? -1 : -2; /* vendor stability echoed */
 		}
 	}
 	wp_free(&p);
@@ -152,7 +153,7 @@ static int32_t register_cb(uint32_t code, const char *name, uint32_t handle, uin
 
 	begin(&p, header);
 	wp_string16(&p, name);
-	wp_handle(&p, handle);
+	wp_handle(&p, handle, 3);
 	call(code, 1000, &p, &r);
 	if (r.kind == VNDSM_REPLY) {
 		rp_init(&in, r.reply.data, r.reply.size, NULL, 0);
@@ -164,6 +165,64 @@ static int32_t register_cb(uint32_t code, const char *name, uint32_t handle, uin
 }
 
 /* ---- tests ---- */
+
+/* The first 96 bytes of a real addService("display.qservice") request, captured on the device with
+ * VNDSM_TRACE (Android 11 libbinder, /dev/vndbinder). */
+static const uint8_t golden_add_request[96] = {
+	0x00, 0x00, 0x00, 0x80, 0xff, 0xff, 0xff, 0xff, 0x52, 0x44, 0x4e, 0x56, 0x1a, 0x00, 0x00, 0x00,
+	0x61, 0x00, 0x6e, 0x00, 0x64, 0x00, 0x72, 0x00, 0x6f, 0x00, 0x69, 0x00, 0x64, 0x00, 0x2e, 0x00,
+	0x6f, 0x00, 0x73, 0x00, 0x2e, 0x00, 0x49, 0x00, 0x53, 0x00, 0x65, 0x00, 0x72, 0x00, 0x76, 0x00,
+	0x69, 0x00, 0x63, 0x00, 0x65, 0x00, 0x4d, 0x00, 0x61, 0x00, 0x6e, 0x00, 0x61, 0x00, 0x67, 0x00,
+	0x65, 0x00, 0x72, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x64, 0x00, 0x69, 0x00,
+	0x73, 0x00, 0x70, 0x00, 0x6c, 0x00, 0x61, 0x00, 0x79, 0x00, 0x2e, 0x00, 0x71, 0x00, 0x73, 0x00,
+};
+
+static void test_golden(void)
+{
+	struct wparcel p;
+	struct rparcel in;
+	char name[64];
+	uint32_t hdr;
+	char iface[64];
+
+	/* our writer produces exactly the bytes libbinder produced */
+	begin(&p, VNDR);
+	wp_string16(&p, "display.qservice");
+	CHECK(p.size == 112); /* the checkService request of the same name was 112 bytes on the device */
+	CHECK(memcmp(p.data, golden_add_request, sizeof(golden_add_request)) == 0);
+	wp_free(&p);
+
+	/* and the reader takes the captured header apart */
+	rp_init(&in, golden_add_request, sizeof(golden_add_request), NULL, 0);
+	CHECK(rp_interface_token(&in, &hdr, iface, sizeof(iface)) && hdr == VNDR);
+	CHECK(strcmp(iface, "android.os.IServiceManager") == 0);
+	(void)name; /* the capture stops after 96 bytes, in the middle of the name */
+
+	/* addService is 148 bytes on the device: 112 + flat object (24) + stability + isolated + priority */
+	begin(&p, VNDR);
+	wp_string16(&p, "display.qservice");
+	wp_handle(&p, 1, 3);
+	wp_i32(&p, 0);
+	wp_i32(&p, 8);
+	CHECK(p.size == 148 && p.noffs == 1 && p.offs[0] == 112);
+	wp_free(&p);
+
+	/* a binder reply is 32 bytes: status, flat object, stability */
+	setup();
+	CHECK(add("display.qservice", 1, 1000, 8) == 0);
+	begin(&p, VNDR);
+	wp_string16(&p, "display.qservice");
+	struct vndsm_result r;
+
+	call(2, 1000, &p, &r);
+	CHECK(r.kind == VNDSM_REPLY && r.reply.size == 32 && r.reply.noffs == 1 && r.reply.offs[0] == 4);
+	int32_t stability;
+
+	memcpy(&stability, r.reply.data + 28, 4);
+	CHECK(stability == 3);
+	wp_free(&p);
+	wp_free(&r.reply);
+}
 
 static void test_add_get(void)
 {
@@ -213,7 +272,7 @@ static void test_rejections(void)
 	/* a handle object that is not listed in the offsets must not be trusted */
 	begin(&p, VNDR);
 	wp_string16(&p, "forged");
-	wp_handle(&p, 5);
+	wp_handle(&p, 5, 3);
 	p.noffs = 0;
 	wp_i32(&p, 0);
 	wp_i32(&p, 1);
@@ -321,7 +380,7 @@ static void test_notifications(void)
 	struct rparcel in;
 	char name[64], iface[64];
 	uint32_t hdr, h;
-	int32_t v;
+	int32_t v, st;
 
 	setup();
 	/* callback first, service afterwards */
@@ -334,7 +393,7 @@ static void test_notifications(void)
 	CHECK(rp_interface_token(&in, &hdr, iface, sizeof(iface)));
 	CHECK(strcmp(iface, "android.os.IServiceCallback") == 0 && hdr == VNDR);
 	CHECK(rp_string(&in, name, sizeof(name)) == 0 && strcmp(name, "svc") == 0);
-	CHECK(rp_handle(&in, &h) == 0 && h == 11);
+	CHECK(rp_handle(&in, &h, &st) == 0 && h == 11 && st == 3);
 
 	/* callback after the service: immediate notification, using the client's header */
 	CHECK(register_cb(5, "svc", 21, SYST) == 0);
@@ -364,7 +423,7 @@ static void test_notifications_are_deferred(void)
 	register_cb(5, "svc", 20, VNDR);
 	begin(&p, VNDR);
 	wp_string16(&p, "svc");
-	wp_handle(&p, 11);
+	wp_handle(&p, 11, 3);
 	wp_i32(&p, 0);
 	wp_i32(&p, 1);
 	struct vndsm_txn t = { .code = 3, .uid = 1000, .data = p.data, .data_size = p.size,
@@ -474,6 +533,7 @@ static void test_fuzz(void)
 
 int main(void)
 {
+	test_golden();
 	test_add_get();
 	test_rejections();
 	test_other_codes();
