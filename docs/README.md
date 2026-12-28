@@ -19,12 +19,15 @@ Every non-trivial claim carries one of these tags. Please keep them when you edi
 
 | Stage | Status |
 | --- | --- |
-| Kernel builds in CI | done in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main), `--dtbs-only` verified **[offline]**, full CI build not run yet |
-| `boot.img` from a downloaded kernel release layout | works **[offline]**; the complete CI run (with a real release and the recovery ramdisk) has not run yet |
-| Bootloader accepts our `boot.img` (kernel + DTB + Halium ramdisk) | **works with our own `dtbo.img`** **[device]** |
-| Halium initrd and userland start | **[device]**: systemd, the Android container and the vendor HALs run; with the vendor SELinux policy loaded into the kernel the composer registers and Lomiri's setup wizard starts (a manual step for the console provider is still needed until the VT kernel option is tested); Wi-Fi, SIM, touch, vibration and rotation work |
-| `ubuntu.img` rootfs boots to Lomiri | no UI yet; next step, see [open-issues.md](open-issues.md) |
-| Wi-Fi, modem, audio, camera, GPU | not tried |
+| Kernel builds in CI | done in the [kernel repository](https://github.com/OpenGinkgo/halium-kernel-xiaomi-ginkgo/blob/main); releases `continuous` and `v*` |
+| Bootloader accepts our `boot.img` + `dtbo.img` (a matched pair) | works **[device]** |
+| Halium initrd, Android container, vendor HALs | run **[device]**; the vendor partition stays untouched |
+| `ubuntu.img` (flashed to `system`) boots to Lomiri and the setup wizard | works **[device]**, no manual steps |
+| Display, touch, Wi-Fi, SIM detection, vibration, LED, rotation, fingerprint wake, SSH | work **[device]** |
+| AppArmor + click apps | works **[device]** with `security=apparmor`: 22 profiles enforce, OpenStore and click apps open; not the default yet |
+| Binder service manager without SELinux | our own `vndservicemanager`, see [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) **[device]** |
+| Audio, camera, Bluetooth, suspend, keystore | not working yet, see [open-issues.md](open-issues.md) |
+| Modem beyond SIM detection, GPS, NFC, sensors | not tried |
 
 ## Two repositories
 
@@ -54,8 +57,8 @@ the canonical copy is named at the top of the page.
 | [porting-guide.md](porting-guide.md) | A generic checklist to bring up another Qualcomm device, distilled from this port |
 | [open-issues.md](open-issues.md) | What is untested, unknown or still to do |
 | [history-of-mistakes.md](history-of-mistakes.md) | Wrong turns and corrections, so you do not repeat them |
-| [first-userland-boot.md](first-userland-boot.md) | What the first userland boot logs showed: the reset at 14.7 s and its cause |
-| [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) | Why AppArmor breaks the composer and the plan that keeps the vendor untouched |
+| [first-userland-boot.md](first-userland-boot.md) | The first userland boots: the reset at 14.7 s, the composer, Lomiri, the table of open points |
+| [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) | Why AppArmor broke the composer, and our own `vndservicemanager` that fixes it without touching the vendor (design, limits, device traces) |
 | [mirror-gitlab.md](mirror-gitlab.md) | The read-only GitLab mirror: workflow, token, protected branches |
 
 ## Conventions

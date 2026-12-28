@@ -2,15 +2,28 @@
 
 What is not done, not tested, or not understood. Contributions welcome.
 
-## Blocking the first real Ubuntu Touch boot
+## Done (kept for the record)
 
 | Item | Status |
 | --- | --- |
-| Reset loop at about 14.7 s | **fixed [device]** by the kernel MTP/PTP patch: the phone stays up. See [first-userland-boot.md](first-userland-boot.md) |
-| No UI at boot: Mir cannot find a VT | **[device]** with the policy loaded and `--console-provider=none` the wizard starts; the kernel gets `CONFIG_VT=y` so `lsc-wrapper` works unchanged (untested); see [first-userland-boot.md](first-userland-boot.md) |
-| Flash `ubuntu.img` (to `system`, with `systempart=`) and boot | unknown whether it was flashed in the successful test; the phone stays on the Redmi logo with no UI |
-| Display / Android container (hwcomposer, Lomiri) | next step; compare with the willow port, see below |
-| Make the CI produce the `dtbo.img` and flash it with `boot.img` | implemented, **needs one CI run to confirm** the artifact |
+| Reset loop at about 14.7 s | **fixed [device]** by the kernel MTP/PTP patch. See [first-userland-boot.md](first-userland-boot.md) |
+| No UI at boot: Mir cannot find a VT | **fixed [device]**: the kernel has `CONFIG_VT=y`, Lomiri starts on its own |
+| `ubuntu.img` flashed to `system` boots | **works [device]**, Lomiri and the setup wizard |
+| Composer needs a service manager without SELinux | **works [device]** with our own `vndservicemanager`, see [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) |
+| AppArmor and click apps | **works [device]** with `security=apparmor` (22 profiles enforce) |
+
+## Next
+
+| Item | Status |
+| --- | --- |
+| Make `security=apparmor` the default | decision pending; today it is passed with `extra_cmdline`. The SELinux policy loader (`ginkgo-selinux-policy.service`) is not needed in that mode and can go once the default changes |
+| Audio | the mix port "primary output" is missing |
+| Bluetooth | `bluebinder` loops; the gbinder API level is the suspect **[hypothesis]** |
+| Camera | `qtubuntu-camera` crashes |
+| Suspend | no suspend entry in the power HAL |
+| Keystore | aborts without SELinux |
+| Boot time | slow steps listed in [first-userland-boot.md](first-userland-boot.md) |
+| A tagged release | pin the kernel tag, pre-release, no debug image |
 
 ## Never tested (do not assume)
 
@@ -38,15 +51,11 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 ## Hardware
 
-- **Wi-Fi.** The driver (`qcacld-3.0`, `CONFIG_QCA_CLD_WLAN=m`) is built as a module, but
-  the driver is built into the kernel now (`CONFIG_QCA_CLD_WLAN=y`), so there is no module to match.
-  It still needs the vendor firmware and config files, and the `ipa_fws` helper from the willow
-  port ([willow-port.md](willow-port.md)) enables the WLAN device node.
+- **Wi-Fi** works **[device]** (driver built in, `CONFIG_QCA_CLD_WLAN=y`; the `ipa_fws` helper from the willow port enables the device node, see [willow-port.md](willow-port.md)).
 - **Memory map and `slotselect`.** The *base* DTB differs from stock here, but the Ginkgo overlay
   overrides both (ADSP `0x2200000`, IPA/GPU regions, vendor `fsmgr_flags = "wait,avb"`)
   **[source]**. Confirm on a running device with `/proc/device-tree`.
-- **Everything else:** modem, audio, camera, GPU (Adreno 610), sensors, NFC, fingerprint, GPS,
-  display brightness, battery/charging: not tried.
+- **Not tried or not working:** modem beyond SIM detection, audio, camera, sensors beyond rotation, NFC, GPS, battery/charging details. Display, GPU (Adreno 610), backlight, fingerprint wake and LED work **[device]**.
 
 ## Recovery
 
@@ -75,10 +84,7 @@ What is not done, not tested, or not understood. Contributions welcome.
 
 ## After the first Lomiri boot
 
-Click apps (AppArmor), camera, audio, Bluetooth and suspend: see the table in
-[first-userland-boot.md](first-userland-boot.md). AppArmor and SELinux cannot both be active in this
-4.14 kernel; whichever is chosen, the other side needs a workaround (see the kernel repo's
-`docs/kernel-config.md`).
-
-The vendor `vndservicemanager` needs SELinux, so `security=apparmor` stops the composer. Plan and
-evidence: [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md).
+The table of open points is in [first-userland-boot.md](first-userland-boot.md). AppArmor and
+SELinux cannot both be active in this 4.14 kernel; we chose AppArmor (Ubuntu Touch needs it for
+click apps) and replaced the one vendor piece that needs SELinux:
+[vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md).
