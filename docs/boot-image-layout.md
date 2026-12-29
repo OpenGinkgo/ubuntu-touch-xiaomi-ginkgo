@@ -74,4 +74,4 @@ If the system partition still holds another ROM, the initrd tries to boot *that*
 failing into the USB debug shell. To only reach the debug shell, build an image without
 `systempart`. See [halium-initrd.md](halium-initrd.md) for the two rootfs layouts.
 
-The kernel command line limit for header v2 is 1536 bytes (512 + 1024 extra). Ours is about 430.
+The kernel command line limit for header v2 is 1536 bytes (512 + 1024 extra). Ours is about 446 (it includes `security=apparmor`); the bootloader cut at about 511 in earlier tests, so keep it below that.

@@ -24,7 +24,7 @@ Every non-trivial claim carries one of these tags. Please keep them when you edi
 | Halium initrd, Android container, vendor HALs | run **[device]**; the vendor partition stays untouched |
 | `ubuntu.img` (flashed to `system`) boots to Lomiri and the setup wizard | works **[device]**, no manual steps |
 | Display, touch, Wi-Fi, SIM detection, vibration, LED, rotation, fingerprint wake, SSH | work **[device]** |
-| AppArmor + click apps | works **[device]** with `security=apparmor`: 22 profiles enforce, OpenStore and click apps open; not the default yet |
+| AppArmor + click apps | works **[device]**: 22 profiles enforce, OpenStore and click apps open; `security=apparmor` is in the default command line |
 | Binder service manager without SELinux | our own `vndservicemanager`, see [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) **[device]** |
 | Audio, camera, Bluetooth, suspend, keystore | not working yet, see [open-issues.md](open-issues.md) |
 | Modem beyond SIM detection, GPS, NFC, sensors | not tried |

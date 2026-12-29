@@ -24,8 +24,8 @@ It is a work in progress, not a daily driver.
 | USB networking, SSH (port 8022, user `phablet`), ADB | Suspend (no suspend entry in the power HAL) |
 | AppArmor enforcing (22 profiles), click apps and OpenStore open | Keystore (aborts without SELinux), GPS, NFC, sensors beyond rotation |
 
-AppArmor is **optional for now**: start the workflow by hand and pass `security=apparmor` in the
-`extra_cmdline` input (see [Boot command line](#boot-command-line)). Without it the image still boots.
+AppArmor is the default: `security=apparmor` is part of the command line in `deviceinfo`, because
+Ubuntu Touch needs it for click apps and confinement.
 
 **The vendor partition is never touched.** The image works with the stock MIUI 12.5 (Android 11)
 `vendor`. The one piece that would need SELinux, the vendor `vndservicemanager`, is replaced by our
@@ -84,7 +84,7 @@ from the same kernel build, so **always flash both** (details: [`docs/dtb-and-dt
 
 The bootloader cuts the command line at about 511 characters, so extra options go through the
 workflow input `extra_cmdline` (Actions, **Run workflow**). They are appended to the command line
-that `deviceinfo` defines. Example: `security=apparmor`.
+that `deviceinfo` defines (which already has `security=apparmor`). Use it for debugging only.
 
 ## Testing the build
 

@@ -172,4 +172,4 @@ did not take; then kill it and start yours quickly.
 ## Still open
 
 - `keystore` aborts without SELinux as well (system binary): separate step.
-- `ginkgo-selinux-policy.service` is probably not needed any more. Kept until this is confirmed.
+- `ginkgo-selinux-policy.service` and `load-selinux-policy.sh` are removed: with `security=apparmor` (now in the default command line) there is no SELinux policy to load **[device]**.

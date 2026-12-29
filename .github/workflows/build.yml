@@ -12,7 +12,7 @@ on:
         required: false
         default: ""
       extra_cmdline:
-        description: "Debug only: extra kernel command line appended to deviceinfo's (see docs/testing-on-device.md)"
+        description: "Debug only: extra kernel command line appended to deviceinfo's, which already sets security=apparmor (see docs/testing-on-device.md)"
         required: false
         default: ""
 

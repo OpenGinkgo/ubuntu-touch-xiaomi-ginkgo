@@ -10,13 +10,12 @@ What is not done, not tested, or not understood. Contributions welcome.
 | No UI at boot: Mir cannot find a VT | **fixed [device]**: the kernel has `CONFIG_VT=y`, Lomiri starts on its own |
 | `ubuntu.img` flashed to `system` boots | **works [device]**, Lomiri and the setup wizard |
 | Composer needs a service manager without SELinux | **works [device]** with our own `vndservicemanager`, see [vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md) |
-| AppArmor and click apps | **works [device]** with `security=apparmor` (22 profiles enforce) |
+| AppArmor and click apps | **works [device]**; `security=apparmor` is now in the default command line and the SELinux policy loader is removed |
 
 ## Next
 
 | Item | Status |
 | --- | --- |
-| Make `security=apparmor` the default | decision pending; today it is passed with `extra_cmdline`. The SELinux policy loader (`ginkgo-selinux-policy.service`) is not needed in that mode and can go once the default changes |
 | Audio | the mix port "primary output" is missing |
 | Bluetooth | `bluebinder` loops; the gbinder API level is the suspect **[hypothesis]** |
 | Camera | `qtubuntu-camera` crashes |

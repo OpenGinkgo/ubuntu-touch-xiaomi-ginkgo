@@ -175,13 +175,14 @@ sudo dd if=/android/vendor/etc/selinux/precompiled_sepolicy of=/sys/fs/selinux/l
 protocol, which matches the `Parcel ... SYST` errors in `servicemanager` and probably the
 `bluebinder` loop **[hypothesis]**; `[General] ApiLevel = 30` is the candidate fix, not done.
 
-### Automation (not yet tested on the device)
+### Automation (historical: removed)
 
-- `overlay/system/usr/lib/ginkgo/load-selinux-policy.sh`: waits for the vendor policy and for
-  `vndservicemanager`, refuses to run if the kernel is enforcing, loads the policy with `dd`, then
-  waits until `lshal` shows `IComposer@2.4/default`.
-- `ginkgo-selinux-policy.service`: `After=lxc-android-config.service`, `Before=lightdm.service`,
-  enabled through `multi-user.target.wants`.
+A unit, `ginkgo-selinux-policy.service`, and its script `load-selinux-policy.sh` loaded the vendor
+policy at boot (`dd` into `/sys/fs/selinux/load`, then waited for `IComposer@2.4/default`). They were
+removed when the image moved to AppArmor with our own `vndservicemanager`
+([vndservicemanager-without-selinux.md](vndservicemanager-without-selinux.md)); they are in the git
+history. The manual recipe above still works on a kernel booted with SELinux.
+
 - `deviceinfo_use_overlaystore` is no longer set, so the overlay is copied into the rootfs at build
   time (new files used to be ignored). This also activates the other overlay items for the first
   time: `70-ginkgo.rules`, `ipa-fws.service`, the `repowerd` drop-in and the ofono RIL file. If the
